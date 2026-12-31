@@ -140,18 +140,20 @@ The humidity sensor of each room is found alone: the one chosen in the Area, or 
 
 AtmosLogic can also send notifications automatically when a recommendation becomes active.
 
-You can configure:
+The messages are short, and AtmosLogic only writes when there is something to do:
 
-- the built-in Home Assistant notify service if it is available
-- summary notifications that group the current house state into one message
-- room recommendation notifications for monitored Areas
-- window-open notifications
-- window-close notifications
-- cover-open notifications
-- cover-close notifications
-- laundry-ready notifications
+- an advice must hold for 15 minutes before it is sent
+- "close the windows" is only sent after "open the windows", and "open the covers" only after "close the covers"
+- rooms with the same advice share one message
+- the laundry is mentioned once a day at most
+- nothing is sent between 23:00 and 7:00, except to close the windows before rain or strong wind
 
-Notifications are sent only when a recommendation changes from inactive to active, which helps avoid repeated spam.
+For example:
+
+> **Open the windows**
+> Bedroom, Office · 19° outside
+
+Each kind of advice can be turned off, and you can choose between one advice per room or one for the home.
 
 If the standard `notify.notify` service is not available, AtmosLogic falls back to a persistent notification so you still see the alert inside Home Assistant.
 

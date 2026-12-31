@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import unittest
 
 from custom_components.atmoslogic.const import DEFAULT_TARGET_TEMPERATURE
-from custom_components.atmoslogic.models import AtmosLogicConfig, AtmosLogicInput, AtmosLogicRecommendation
-from custom_components.atmoslogic.notification_rules import build_notification_batch
-from custom_components.atmoslogic.recommendation_engine import compute_recommendation
+from custom_components.atmoslogic.models import AtmosLogicConfig, AtmosLogicRecommendation
+from custom_components.atmoslogic.notification_rules import NotificationPlanner
 
 
 def make_config(**overrides: object) -> AtmosLogicConfig:
@@ -67,132 +67,135 @@ def make_recommendation(**overrides: object) -> AtmosLogicRecommendation:
     return AtmosLogicRecommendation(**data)
 
 
-class NotificationRulesTest(unittest.TestCase):
-    """Exercise the notification helper directly."""
+NOON = datetime(2027, 7, 10, 12, 0, tzinfo=timezone(timedelta(hours=2)))
 
-    def test_initial_snapshot_does_not_notify(self) -> None:
-        config = make_config()
-        current = compute_recommendation(
-            config,
-            AtmosLogicInput(
-                indoor_temperature=25.0,
-                outdoor_temperature=19.0,
-                outdoor_humidity=55.0,
-                wind_speed=12.0,
-                solar_value=120.0,
-                solar_unit="%",
-            ),
+
+def room(name: str, action: str | None = None, reason: str | None = None, outside: float = 19.4):
+    """Create the advice of one room."""
+
+    flags = {f"{action}_recommended": True} if action else {}
+    return make_recommendation(
+        details={
+            "inputs": {"outdoor_temperature": outside},
+            "reasons": {"window": [reason] if reason else []},
+            "room": {"name": name},
+        },
+        **flags,
+    )
+
+
+class NotificationsTest(unittest.TestCase):
+    """Follow a house over time."""
+
+    def setUp(self) -> None:
+        self.config = make_config(notify_room_recommendations=True)
+        self.planner = NotificationPlanner()
+        self.now = NOON
+        self.language = "fr"
+
+    def after(self, minutes: float, home=None, **rooms):
+        """Move forward and return the message sent."""
+
+        self.now += timedelta(minutes=minutes)
+        sent = self.planner.update(
+            self.config, self.now, home or make_recommendation(), rooms, language=self.language
+        )
+        return (sent.title, sent.message) if sent else None
+
+    def test_waits_then_says_it_once(self) -> None:
+        bedroom = room("Chambre", "open_windows")
+        self.assertIsNone(self.after(0, a=bedroom))
+        self.assertIsNone(self.after(10, a=bedroom))
+        self.assertEqual(self.after(5, a=bedroom), ("Ouvrir les fenêtres", "Chambre · 19° dehors"))
+        for _ in range(40):
+            self.assertIsNone(self.after(10, a=bedroom))
+
+    def test_rooms_share_one_line(self) -> None:
+        self.after(0, a=room("Chambre", "open_windows"), b=room("Bureau"))
+        rooms = {"a": room("Chambre", "open_windows"), "b": room("Bureau", "open_windows")}
+        self.after(8, **rooms)
+        self.assertEqual(self.after(7, **rooms), ("Ouvrir les fenêtres", "Chambre, Bureau · 19° dehors"))
+        self.assertIsNone(self.after(10, **rooms))
+
+    def test_closed_windows_stay_quiet(self) -> None:
+        """In winter the advice goes back to "close" many times a day."""
+
+        for _ in range(30):
+            self.assertIsNone(self.after(20, a=room("Chambre", "close_windows")))
+            self.assertIsNone(self.after(20, a=room("Chambre")))
+
+    def test_close_follows_open(self) -> None:
+        self.after(0, a=room("Chambre", "open_windows"))
+        self.after(15, a=room("Chambre", "open_windows"))
+        self.after(60, a=room("Chambre", "close_windows", outside=27))
+        self.assertEqual(
+            self.after(15, a=room("Chambre", "close_windows", outside=27)),
+            ("Fermer les fenêtres", "Chambre · 27° dehors"),
+        )
+        self.after(5, a=room("Chambre", "open_windows"))
+        self.assertIsNone(self.after(30, a=room("Chambre", "open_windows")))
+        self.assertIsNotNone(self.after(90, a=room("Chambre", "open_windows")))
+
+    def test_rain_does_not_wait_even_at_night(self) -> None:
+        self.now = NOON.replace(hour=22)
+        self.after(0, a=room("Chambre", "open_windows"))
+        self.after(15, a=room("Chambre", "open_windows"))
+        self.assertEqual(
+            self.after(180, a=room("Chambre", "close_windows", "rain_detected")),
+            ("Fermer les fenêtres", "Chambre · pluie"),
         )
 
-        self.assertEqual(build_notification_batch(config, None, current), [])
+    def test_quiet_at_night_then_told_in_the_morning(self) -> None:
+        self.now = NOON.replace(hour=23)
+        for _ in range(47):
+            self.assertIsNone(self.after(10, a=room("Chambre", "open_windows")))
+        self.assertIsNotNone(self.after(10, a=room("Chambre", "open_windows")))
 
-    def test_window_open_transition_triggers_notification(self) -> None:
-        config = make_config()
-        previous = compute_recommendation(
-            config,
-            AtmosLogicInput(
-                indoor_temperature=20.0,
-                outdoor_temperature=19.5,
-            ),
-        )
-        current = compute_recommendation(
-            config,
-            AtmosLogicInput(
-                indoor_temperature=25.0,
-                outdoor_temperature=19.0,
-                outdoor_humidity=55.0,
-                wind_speed=12.0,
-                solar_value=120.0,
-                solar_unit="%",
-            ),
-        )
+    def test_laundry_once_a_day(self) -> None:
+        plan = {"dry_at": "2027-07-10T14:15:00+02:00", "bring_in_before": "2027-07-10T21:00:00+02:00"}
+        good = make_recommendation(good_for_laundry=True, details={"laundry_plan": plan})
+        self.after(0, good)
+        self.assertEqual(self.after(15, good), ("Étendre le linge", "Sec vers 14:15, à rentrer avant 21:00"))
+        self.after(60)
+        self.after(60, good)
+        self.assertIsNone(self.after(60, good))
+        self.assertIsNotNone(self.after(21 * 60, good))
 
-        notifications = build_notification_batch(config, previous, current)
-
-        self.assertTrue(any(notification.key == "window_open" for notification in notifications))
-        self.assertTrue(any("windows" in notification.message for notification in notifications))
-
-    def test_multiple_rising_rules_are_batched(self) -> None:
-        config = make_config()
-        previous = compute_recommendation(
-            config,
-            AtmosLogicInput(
-                indoor_temperature=21.0,
-                outdoor_temperature=20.0,
-                outdoor_humidity=90.0,
-                rain_detected=True,
-            ),
-        )
-        current = compute_recommendation(
-            config,
-            AtmosLogicInput(
-                indoor_temperature=25.0,
-                outdoor_temperature=19.0,
-                outdoor_humidity=55.0,
-                wind_speed=12.0,
-                solar_value=120.0,
-                solar_unit="%",
-            ),
+    def test_several_actions(self) -> None:
+        self.language = "en"
+        rooms = {"a": room("Bedroom", "open_windows"), "b": room("Office", "close_covers", outside=30)}
+        self.after(0, **rooms)
+        title, message = self.after(15, **rooms)
+        self.assertEqual(title, "AtmosLogic")
+        self.assertEqual(
+            message.splitlines(), ["Open the windows: Bedroom · 19° outside", "Close the covers: Office · 30° outside"]
         )
 
-        notifications = build_notification_batch(config, previous, current)
+    def test_switches(self) -> None:
+        self.config = make_config(notify_room_recommendations=True, notify_window_open=False)
+        self.after(0, a=room("Chambre", "open_windows"))
+        self.assertIsNone(self.after(15, a=room("Chambre", "open_windows")))
+        self.after(5, a=room("Chambre", "close_windows"))
+        self.assertIsNotNone(self.after(15, a=room("Chambre", "close_windows")))
+        self.config = make_config(notifications_enabled=False)
+        self.assertIsNone(self.after(600, a=room("Chambre", "open_windows")))
 
-        self.assertGreaterEqual(len(notifications), 2)
-        self.assertTrue(any(notification.key == "window_open" for notification in notifications))
-        self.assertTrue(any(notification.key == "laundry_good" for notification in notifications))
-
-    def test_room_notifications_are_generated_for_room_transitions(self) -> None:
-        config = make_config(notify_room_recommendations=True)
-        previous_global = make_recommendation()
-        current_global = make_recommendation()
-        previous_rooms = {
-            "bedroom": make_recommendation(
-                details={"inputs": {}, "reasons": {}, "confidence": 50, "room": {"name": "Chambre"}},
-            )
-        }
-        current_rooms = {
-            "bedroom": make_recommendation(
-                open_windows_recommended=True,
-                window_recommendation="open",
-                details={"inputs": {}, "reasons": {}, "confidence": 50, "room": {"name": "Chambre"}},
-            )
-        }
-
-        notifications = build_notification_batch(
-            config,
-            previous_global,
-            current_global,
-            previous_room_recommendations=previous_rooms,
-            current_room_recommendations=current_rooms,
-            home_summary={
-                "home_mode": "comfort",
-                "global_score": 0,
-                "priority_room": "Chambre",
-                "next_action_recommended": "open_windows",
-                "rooms": [{"name": "Chambre", "next_action_recommended": "open_windows"}],
-            },
+    def test_home_without_rooms(self) -> None:
+        self.config = make_config(notify_summary=True)
+        home = room("", "open_windows")
+        self.after(0, home, a=room("Chambre", "open_windows"))
+        self.assertEqual(
+            self.after(15, home)[1].splitlines(), ["Ouvrir les fenêtres : 19° dehors", "Maison : confort"]
         )
 
-        self.assertTrue(any(notification.key == "room_bedroom_window_open" for notification in notifications))
-        self.assertTrue(any("Chambre" in notification.message for notification in notifications))
-
-    def test_summary_notification_is_preprended_when_enabled(self) -> None:
-        config = make_config(notify_summary=True)
-        previous = make_recommendation()
-        current = make_recommendation(open_windows_recommended=True, window_recommendation="open")
-        home_summary = {
-            "home_mode": "preserve_cool",
-            "global_score": -12,
-            "priority_room": "Chambre",
-            "next_action_recommended": "open_windows",
-            "rooms": [{"name": "Chambre", "next_action_recommended": "open_windows"}],
-        }
-
-        notifications = build_notification_batch(config, previous, current, home_summary=home_summary, language="fr")
-
-        self.assertGreaterEqual(len(notifications), 2)
-        self.assertEqual(notifications[0].key, "summary")
-        self.assertIn("Résumé AtmosLogic", notifications[0].message)
+    def test_restart_does_not_repeat(self) -> None:
+        self.after(0, a=room("Chambre", "open_windows"))
+        self.after(15, a=room("Chambre", "open_windows"))
+        saved = self.planner.as_dict()
+        self.planner = NotificationPlanner()
+        self.planner.restore(saved | {"broken": ["x"]})
+        self.after(1, a=room("Chambre", "open_windows"))
+        self.assertIsNone(self.after(60, a=room("Chambre", "open_windows")))
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@
 - Laundry: settings for the sun, the wind, the roof and the usual load
 - New airing sensor, with the rooms to air and the mould risk
 - Forecasts work again: they were read in a way that Home Assistant removed in 2024
+- Notifications: far fewer and shorter, grouped by advice, quiet at night
 - The confidence is lower when there is no forecast
 - Rain no longer closes the covers during the day
 - A rain sensor now wins over the weather service

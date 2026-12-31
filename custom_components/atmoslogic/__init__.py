@@ -15,6 +15,7 @@ try:
     from homeassistant.core import HomeAssistant
     from homeassistant.exceptions import HomeAssistantError
     from homeassistant.helpers import config_validation as cv
+    from homeassistant.helpers.storage import Store
 except ModuleNotFoundError:  # pragma: no cover - test environment fallback
     ConfigEntry = Any  # type: ignore[assignment]
     HomeAssistant = Any  # type: ignore[assignment]
@@ -191,3 +192,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if coordinator is not None:
         await coordinator.async_unload()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Forget what was notified."""
+
+    await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}").async_remove()

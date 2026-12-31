@@ -6,13 +6,9 @@ from dataclasses import asdict
 from typing import Any
 
 from .const import (
-    COVER_RECOMMENDATIONS,
     DEFAULT_COMFORT_MARGIN,
-    LAUNDRY_RECOMMENDATIONS,
-    MODE_AUTO,
     MODE_SUMMER,
     MODE_WINTER,
-    WINDOW_RECOMMENDATIONS,
 )
 from .drying import DryingPlan, rate
 from .models import AtmosLogicConfig, AtmosLogicInput, AtmosLogicRecommendation

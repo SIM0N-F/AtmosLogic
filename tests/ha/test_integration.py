@@ -177,17 +177,23 @@ async def test_fahrenheit(hass, home):
     assert hass.states.get("sensor.atmoslogic_laundry").attributes["temperature"] == pytest.approx(20)
 
 
-async def test_notification(hass, home):
+async def test_notification(hass, home, freezer, hass_storage):
     hass.config.language = "fr"
     calls = async_mock_service(hass, "notify", "notify")
-    hass.states.async_set("binary_sensor.rain", "on")
-    await home.start(rain_entity="binary_sensor.rain", notifications_enabled=True, notify_laundry_good=True)
+    entry = await home.start(notifications_enabled=True, notify_laundry_good=True, notify_window_open=False)
+    coordinator = hass.data["atmoslogic"][entry.entry_id]
     assert not calls
-    hass.states.async_set("binary_sensor.rain", "off")
-    await hass.async_block_till_done()
-    await next(iter(hass.data["atmoslogic"].values())).async_refresh()
-    await hass.async_block_till_done()
-    assert "étendre le linge dehors : sec vers 1" in calls[0].data["message"]
+    for _ in range(3):
+        freezer.tick(timedelta(minutes=10))
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+    assert len(calls) == 1
+    assert calls[0].data["title"] == "Étendre le linge"
+    assert calls[0].data["message"].startswith("Sec vers 1")
+    key = f"atmoslogic.{entry.entry_id}"
+    assert "laundry:home" in hass_storage[key]["data"]
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert key not in hass_storage
 
 
 async def test_export(hass, home):

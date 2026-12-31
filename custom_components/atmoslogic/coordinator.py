@@ -12,6 +12,7 @@ from homeassistant.const import UnitOfSpeed, UnitOfTemperature
 from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import SpeedConverter, TemperatureConverter
@@ -86,7 +87,7 @@ from .drying import (
     saturation_pressure,
 )
 from .models import AtmosLogicConfig, AtmosLogicInput, AtmosLogicRecommendation
-from .notification_rules import build_notification_batch
+from .notification_rules import NotificationPlanner
 from .recommendation_engine import compute_recommendation
 from .rooms import build_room_configs, humidity_entity_for
 
@@ -125,7 +126,8 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
         self.hass = hass
         self.config_entry = entry
         self._unsubscribers: list[Callable[[], None]] = []
-        self._last_recommendation: AtmosLogicRecommendation | None = None
+        self._planner = NotificationPlanner()
+        self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self._room_recommendations: dict[str, AtmosLogicRecommendation] = {}
         self._forecasts: list[dict[str, Any]] = []
         self._forecast_hourly = False
@@ -193,6 +195,7 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
             self._unsubscribers.append(
                 async_track_state_change_event(self.hass, entity_ids, self._handle_state_change)
             )
+        self._planner.restore(await self._store.async_load())
         await self.async_config_entry_first_refresh()
 
     async def async_unload(self) -> None:
@@ -232,8 +235,6 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
         config = self.config
         await self._read_forecasts(config)
         plans = self._laundry_plans(config) if config.laundry_enabled else {}
-        previous_recommendation = self._last_recommendation
-        previous_room_recommendations = dict(self._room_recommendations)
         recommendation = self._build_recommendation_for_entity(
             config,
             config.indoor_temperature_entity,
@@ -250,15 +251,7 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
                 humidity_entity=humidity_entity_for(self.hass, room),
             )
 
-        await self._maybe_send_notifications(
-            config,
-            previous_recommendation,
-            recommendation,
-            previous_room_recommendations,
-            dict(self._room_recommendations),
-            self.home_summary(recommendation),
-        )
-        self._last_recommendation = recommendation
+        await self._maybe_notify(config, recommendation)
         return recommendation
 
     async def _read_forecasts(self, config: AtmosLogicConfig) -> None:
@@ -522,50 +515,29 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
 
         return recommendation
 
-    async def _maybe_send_notifications(
-        self,
-        config: AtmosLogicConfig,
-        previous: AtmosLogicRecommendation | None,
-        recommendation: AtmosLogicRecommendation,
-        previous_room_recommendations: dict[str, AtmosLogicRecommendation],
-        current_room_recommendations: dict[str, AtmosLogicRecommendation],
-        home_summary: dict[str, Any],
-    ) -> None:
-        """Send configured notifications when recommendations rise."""
+    async def _maybe_notify(self, config: AtmosLogicConfig, recommendation: AtmosLogicRecommendation) -> None:
+        """Send what is worth telling, if anything."""
 
-        notifications = build_notification_batch(
+        before = self._planner.as_dict()
+        notification = self._planner.update(
             config,
-            previous,
+            dt_util.now(),
             recommendation,
-            previous_room_recommendations=previous_room_recommendations,
-            current_room_recommendations=current_room_recommendations,
-            home_summary=home_summary,
+            self._room_recommendations,
             language=self.hass.config.language,
         )
-        if not notifications:
+        if (said := self._planner.as_dict()) != before:
+            await self._store.async_save(said)
+        if notification is None:
             return
 
-        message = "\n".join(f"- {notification.message}" for notification in notifications)
-        if self.hass.services.has_service("notify", "notify"):
-            await self.hass.services.async_call(
-                "notify",
-                "notify",
-                {
-                    "title": "AtmosLogic",
-                    "message": message,
-                },
-                blocking=False,
-            )
-            return
-
-        _LOGGER.debug("AtmosLogic notify.notify service is not available; using persistent notification fallback")
+        domain, service = "notify", "notify"
+        if not self.hass.services.has_service(domain, service):
+            domain, service = "persistent_notification", "create"
         await self.hass.services.async_call(
-            "persistent_notification",
-            "create",
-            {
-                "title": "AtmosLogic",
-                "message": message,
-            },
+            domain,
+            service,
+            {"title": notification.title, "message": notification.message},
             blocking=False,
         )
 

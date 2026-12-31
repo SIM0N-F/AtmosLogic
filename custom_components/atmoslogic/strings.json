@@ -31,7 +31,7 @@
           "laundry_covered": "Protected from the rain",
           "laundry_load": "Usual load",
           "notifications_enabled": "Enable notifications",
-          "notify_summary": "Send a summary notification",
+          "notify_summary": "Add the state of the home to the message",
           "notify_room_recommendations": "Notify room recommendations",
           "notify_window_open": "Notify when windows should open",
           "notify_window_close": "Notify when windows should close",
@@ -78,10 +78,10 @@
       },
       "reconfigure_notifications": {
         "title": "Notifications",
-        "description": "Configure notification toggles.",
+        "description": "An advice must hold for 15 minutes before it is sent. Nothing at night, except to close the windows before rain or strong wind.",
         "data": {
           "notifications_enabled": "Enable notifications",
-          "notify_summary": "Send a summary notification",
+          "notify_summary": "Add the state of the home to the message",
           "notify_room_recommendations": "Notify room recommendations",
           "notify_window_open": "Notify when windows should open",
           "notify_window_close": "Notify when windows should close",
@@ -182,10 +182,10 @@
       },
       "notifications": {
         "title": "Notifications",
-        "description": "Configure notification toggles.",
+        "description": "An advice must hold for 15 minutes before it is sent. Nothing at night, except to close the windows before rain or strong wind.",
         "data": {
           "notifications_enabled": "Enable notifications",
-          "notify_summary": "Send a summary notification",
+          "notify_summary": "Add the state of the home to the message",
           "notify_room_recommendations": "Notify room recommendations",
           "notify_window_open": "Notify when windows should open",
           "notify_window_close": "Notify when windows should close",
@@ -295,7 +295,7 @@
         "name": "Notifications enabled"
       },
       "notify_summary": {
-        "name": "Send summary notifications"
+        "name": "Add the state of the home"
       },
       "notify_room_recommendations": {
         "name": "Notify room recommendations"
