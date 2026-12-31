@@ -98,10 +98,11 @@
         }
       },
       "reconfigure_room": {
-        "title": "Température pour {room_name}",
-        "description": "Associe un capteur de température à {room_name}.",
+        "title": "{room_name}",
+        "description": "Choisis le capteur de température de la pièce et la direction de ses fenêtres. Les volets suivent alors le soleil.",
         "data": {
-          "room_temperature_entity": "Capteur de température"
+          "room_temperature_entity": "Capteur de température",
+          "room_windows": "Fenêtres orientées vers"
         }
       },
       "rooms": {
@@ -112,10 +113,11 @@
         }
       },
       "room": {
-        "title": "Température pour {room_name}",
-        "description": "Associe un capteur de température à {room_name}.",
+        "title": "{room_name}",
+        "description": "Choisis le capteur de température de la pièce et la direction de ses fenêtres. Les volets suivent alors le soleil.",
         "data": {
-          "room_temperature_entity": "Capteur de température"
+          "room_temperature_entity": "Capteur de température",
+          "room_windows": "Fenêtres orientées vers"
         }
       },
       "reconfigure_laundry": {
@@ -202,10 +204,11 @@
         }
       },
       "room": {
-        "title": "Température pour {room_name}",
-        "description": "Associe un capteur de température à {room_name}.",
+        "title": "{room_name}",
+        "description": "Choisis le capteur de température de la pièce et la direction de ses fenêtres. Les volets suivent alors le soleil.",
         "data": {
-          "room_temperature_entity": "Capteur de température"
+          "room_temperature_entity": "Capteur de température",
+          "room_windows": "Fenêtres orientées vers"
         }
       },
       "laundry": {
@@ -345,6 +348,18 @@
         "auto": "Automatique",
         "summer": "Été",
         "winter": "Hiver"
+      }
+    },
+    "direction": {
+      "options": {
+        "north": "Nord",
+        "north_east": "Nord-est",
+        "east": "Est",
+        "south_east": "Sud-est",
+        "south": "Sud",
+        "south_west": "Sud-ouest",
+        "west": "Ouest",
+        "north_west": "Nord-ouest"
       }
     }
   }

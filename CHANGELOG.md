@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+- Covers follow the sun: choose where the windows of each room face
+- They close shortly before the sun comes in on a warm day, and open again once it has left
+- In winter, covers open to let the sun heat the room
+- A sensor with the rain total of the day can be used: it only rains while the total goes up
+
 ## 0.5.0
 
 - Laundry: hour by hour drying simulation, with the time it will be dry and when to bring it in

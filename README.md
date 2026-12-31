@@ -110,6 +110,19 @@ Your weather entity needs an hourly forecast. Without it, AtmosLogic falls back 
 
 The drying times are estimates. The fabric, the spin speed and the space between clothes also matter.
 
+## Covers
+
+In **Configure > Rooms**, choose where the windows of each room face. AtmosLogic then computes when the sun reaches them:
+
+- on a warm day, it advises to close the covers shortly before the sun comes in, and to open them once it has left
+- in winter, it advises to open them while the sun can heat the room
+- a passing cloud changes nothing
+- strong wind always closes them
+
+The room sensor shows it in `sun_on_windows`: sun on the windows `now`, `until` when, or its `next_start`. Trees, houses and roof overhangs are not known.
+
+Without directions, AtmosLogic uses the same advice for every room.
+
 ## Airing
 
 `sensor.atmoslogic_airing` compares the water in the air inside and outside. Cold air holds little water: even on a wet winter day, a few minutes with the windows open can dry a room.

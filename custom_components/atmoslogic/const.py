@@ -50,6 +50,7 @@ CONF_LAUNDRY_LOAD = "laundry_load"
 CONF_WINDOWS_ENABLED = "windows_enabled"
 CONF_COVERS_ENABLED = "covers_enabled"
 CONF_ROOM_CONFIGS = "room_configs"
+CONF_ROOM_WINDOWS = "room_windows"
 CONF_ROOM_AREAS = "room_areas"
 CONF_ROOM_TEMPERATURE_ENTITY = "room_temperature_entity"
 
@@ -149,4 +150,6 @@ AIRING_ADVICE: tuple[str, ...] = (
 )
 
 UPDATE_INTERVAL_MINUTES = 10
+# A rain total that has not moved for this long: the rain has stopped.
+RAIN_MEMORY_MINUTES = 30
 FORECAST_INTERVAL_MINUTES = 30

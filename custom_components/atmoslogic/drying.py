@@ -93,11 +93,9 @@ def saturation_pressure(temperature: float) -> float:
     return 0.6108 * math.exp(17.27 * temperature / (temperature + 237.3))
 
 
-def sun_position(when: datetime, latitude: float, longitude: float) -> tuple[float, float]:
-    """Return the elevation of the sun and its hour angle, in degrees.
+def solar_angles(when: datetime, longitude: float) -> tuple[float, float]:
+    """Return the declination, in radians, and the hour angle, in degrees."""
 
-    The hour angle is negative before solar noon.
-    """
     utc = when.astimezone(timezone.utc)
     hours = utc.hour + utc.minute / 60 + utc.second / 3600
     g = 2 * math.pi / 365 * (utc.timetuple().tm_yday - 1 + (hours - 12) / 24)
@@ -116,7 +114,15 @@ def sun_position(when: datetime, latitude: float, longitude: float) -> tuple[flo
         - 0.040849 * math.sin(2 * g)
     )
     hour_angle = (hours * 60 + equation + 4 * longitude) / 4 - 180
-    hour_angle = (hour_angle + 180) % 360 - 180
+    return declination, (hour_angle + 180) % 360 - 180
+
+
+def sun_position(when: datetime, latitude: float, longitude: float) -> tuple[float, float]:
+    """Return the elevation of the sun and its hour angle, in degrees.
+
+    The hour angle is negative before solar noon.
+    """
+    declination, hour_angle = solar_angles(when, longitude)
     lat = math.radians(latitude)
     sine = math.sin(lat) * math.sin(declination) + math.cos(lat) * math.cos(
         declination

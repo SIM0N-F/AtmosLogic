@@ -23,6 +23,7 @@ from .const import (
     CONF_ROOM_CONFIGS,
     ROOM_SLOT_DEFINITIONS,
 )
+from .shading import DIRECTIONS
 
 
 @dataclass(slots=True)
@@ -32,6 +33,8 @@ class AtmosLogicRoomConfig:
     area_id: str
     name: str
     temperature_entity: str
+    # Directions of the windows, empty when unknown.
+    windows: tuple[str, ...] = ()
 
     @property
     def key(self) -> str:
@@ -76,6 +79,7 @@ def _build_room_from_mapping(
         area_id=area_id,
         name=_area_name(hass, area_id, fallback_name),
         temperature_entity=str(temperature_entity),
+        windows=tuple(window for window in mapping.get("windows") or () if window in DIRECTIONS),
     )
 
 

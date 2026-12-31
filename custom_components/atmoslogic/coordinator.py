@@ -75,6 +75,7 @@ from .const import (
     DEFAULT_WINDOWS_ENABLED,
     DOMAIN,
     FORECAST_INTERVAL_MINUTES,
+    RAIN_MEMORY_MINUTES,
     UPDATE_INTERVAL_MINUTES,
 )
 from .drying import (
@@ -90,6 +91,7 @@ from .models import AtmosLogicConfig, AtmosLogicInput, AtmosLogicRecommendation
 from .notification_rules import NotificationPlanner
 from .recommendation_engine import compute_recommendation
 from .rooms import build_room_configs, humidity_entity_for
+from .shading import LOWEST_SUN, clear_sky, sun_direction, window_sun
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -127,6 +129,8 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
         self.config_entry = entry
         self._unsubscribers: list[Callable[[], None]] = []
         self._planner = NotificationPlanner()
+        self._rain_total: float | None = None
+        self._rain_rose_at: datetime | None = None
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self._room_recommendations: dict[str, AtmosLogicRecommendation] = {}
         self._forecasts: list[dict[str, Any]] = []
@@ -249,6 +253,7 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
                 room_key=room.key,
                 room_name=room.name,
                 humidity_entity=humidity_entity_for(self.hass, room),
+                windows=room.windows,
             )
 
         await self._maybe_notify(config, recommendation)
@@ -357,7 +362,7 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
         current = next((hour for hour in reversed(hours) if hour.start <= now), hours[0])
         later = [hour for hour in hours if hour.start > now]
         wind = self._read_with_unit(config.wind_speed_entity, self._to_kmh)
-        raining = self._read_bool(config.rain_entity) if config.rain_entity else None
+        raining = self._is_raining(config) if config.rain_entity else None
         condition = current.condition
         precipitation = current.precipitation
         if raining is not None:
@@ -488,6 +493,7 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
         room_name: str | None = None,
         plans: dict[str, DryingPlan] | None = None,
         humidity_entity: str | None = None,
+        windows: tuple[str, ...] = (),
     ) -> AtmosLogicRecommendation:
         reading = self._build_input(config, indoor_temperature_entity)
         if reading is None:
@@ -501,6 +507,8 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
         else:
             reading.laundry_plans = plans or {}
             reading.airing = self._airing(config, reading, self._read_numeric(humidity_entity))
+            if windows:
+                self._add_window_sun(reading, windows)
             recommendation = compute_recommendation(config, reading)
 
         if room_key is not None:
@@ -573,6 +581,9 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
             "outdoor_temperature": details.get("inputs", {}).get("outdoor_temperature"),
             "target_temperature": details.get("inputs", {}).get("target_temperature"),
             "airing": details.get("airing"),
+            "windows": list(room.windows),
+            "sun_on_windows": details.get("window_sun"),
+            "cover_reasons": details.get("reasons", {}).get("cover", []),
         }
 
     def laundry_summary(self) -> dict[str, Any]:
@@ -745,7 +756,7 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
         climate_state = self.hass.states.get(config.climate_entity) if config.climate_entity else None
         sun_state = self.hass.states.get("sun.sun")
 
-        rain_detected = self._read_bool(config.rain_entity)
+        rain_detected = self._is_raining(config)
         wind_speed = self._read_with_unit(config.wind_speed_entity, self._to_kmh)
         wind_gust = self._read_with_unit(config.wind_gust_entity, self._to_kmh)
         solar_value, solar_unit = self._read_solar(config.solar_entity)
@@ -832,6 +843,37 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
             climate_current_temperature=climate_current_temperature,
             climate_hvac_action=str(climate_hvac_action) if climate_hvac_action is not None else None,
         )
+
+    def _add_window_sun(self, reading: AtmosLogicInput, windows: tuple[str, ...]) -> None:
+        now = dt_util.now()
+        latitude, longitude = self.hass.config.latitude, self.hass.config.longitude
+        reading.window_sun = window_sun(windows, now, latitude, longitude)
+        elevation = sun_direction(now, latitude, longitude)[0]
+        if reading.solar_value is not None and "w/m" in (reading.solar_unit or "").lower() and elevation >= LOWEST_SUN:
+            reading.sunshine = min(1.2, reading.solar_value / clear_sky(elevation))
+
+    def _is_raining(self, config: AtmosLogicConfig) -> bool:
+        """Read the rain sensor, whatever kind it is.
+
+        The rain total of the day stays above zero until midnight: with such a
+        sensor, it only rains while the total goes up.
+        """
+
+        state = self.hass.states.get(config.rain_entity) if config.rain_entity else None
+        if state is None:
+            return False
+        value = self._read_numeric(config.rain_entity)
+        if value is None:
+            return self._read_bool(config.rain_entity)
+
+        unit = str(state.attributes.get("unit_of_measurement") or "").lower()
+        if state.attributes.get("device_class") != "precipitation" and unit not in ("mm", "cm", "in", "l/m²"):
+            return value > 0
+        now = dt_util.utcnow()
+        if self._rain_total is not None and value > self._rain_total:
+            self._rain_rose_at = now
+        self._rain_total = value
+        return self._rain_rose_at is not None and now - self._rain_rose_at <= timedelta(minutes=RAIN_MEMORY_MINUTES)
 
     def _read_numeric(self, entity_id: str | None) -> float | None:
         if not entity_id:

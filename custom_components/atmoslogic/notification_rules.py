@@ -36,6 +36,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "cover_close": "Close the covers",
         "laundry": "Hang the laundry",
         "outside": "{}° outside",
+        "sun_until": "sun until {}",
+        "sun_left": "the sun has left",
         "strong_wind_detected": "strong wind",
         "rain_detected": "rain",
         "dry": "dry around {}, bring it in before {}",
@@ -56,6 +58,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "cover_close": "Fermer les volets",
         "laundry": "Étendre le linge",
         "outside": "{}° dehors",
+        "sun_until": "soleil jusqu’à {}",
+        "sun_left": "le soleil est passé",
         "strong_wind_detected": "vent fort",
         "rain_detected": "pluie",
         "dry": "sec vers {}, à rentrer avant {}",
@@ -233,8 +237,14 @@ def _details(
     ]
     reason = next((advice.reason for _place, _room, advice in items if advice.reason), None)
     outside = (recommendation.details.get("inputs") or {}).get("outdoor_temperature")
+    cover = (recommendation.details.get("reasons") or {}).get("cover") or []
+    until = max(((room.details.get("window_sun") or {}).get("until") or "" for _place, room, _advice in items))
     if reason:
         why = texts[reason]
+    elif action == "cover_close" and "sun_on_windows" in cover and until:
+        why = texts["sun_until"].format(until[11:16])
+    elif action == "cover_open" and "sun_left_windows" in cover:
+        why = texts["sun_left"]
     elif outside is not None:
         why = texts["outside"].format(round(float(outside)))
     else:

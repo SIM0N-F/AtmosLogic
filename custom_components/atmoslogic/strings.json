@@ -98,10 +98,11 @@
         }
       },
       "reconfigure_room": {
-        "title": "Temperature for {room_name}",
-        "description": "Link a temperature sensor for {room_name}.",
+        "title": "{room_name}",
+        "description": "Choose the temperature sensor of the room, and where its windows face. The covers then follow the sun.",
         "data": {
-          "room_temperature_entity": "Temperature sensor"
+          "room_temperature_entity": "Temperature sensor",
+          "room_windows": "Windows facing"
         }
       },
       "rooms": {
@@ -112,10 +113,11 @@
         }
       },
       "room": {
-        "title": "Temperature for {room_name}",
-        "description": "Link a temperature sensor for {room_name}.",
+        "title": "{room_name}",
+        "description": "Choose the temperature sensor of the room, and where its windows face. The covers then follow the sun.",
         "data": {
-          "room_temperature_entity": "Temperature sensor"
+          "room_temperature_entity": "Temperature sensor",
+          "room_windows": "Windows facing"
         }
       },
       "reconfigure_laundry": {
@@ -202,10 +204,11 @@
         }
       },
       "room": {
-        "title": "Temperature for {room_name}",
-        "description": "Link a temperature sensor for {room_name}.",
+        "title": "{room_name}",
+        "description": "Choose the temperature sensor of the room, and where its windows face. The covers then follow the sun.",
         "data": {
-          "room_temperature_entity": "Temperature sensor"
+          "room_temperature_entity": "Temperature sensor",
+          "room_windows": "Windows facing"
         }
       },
       "laundry": {
@@ -345,6 +348,18 @@
         "auto": "Automatic",
         "summer": "Summer",
         "winter": "Winter"
+      }
+    },
+    "direction": {
+      "options": {
+        "north": "North",
+        "north_east": "North-east",
+        "east": "East",
+        "south_east": "South-east",
+        "south": "South",
+        "south_west": "South-west",
+        "west": "West",
+        "north_west": "North-west"
       }
     }
   }

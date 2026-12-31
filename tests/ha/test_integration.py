@@ -202,3 +202,70 @@ async def test_export(hass, home):
     await hass.services.async_call("atmoslogic", "export_configuration", {}, blocking=True)
     await hass.async_block_till_done()
     assert "sensor.outside" in calls[0].data["message"]
+
+
+async def test_covers_follow_the_sun(hass, home, freezer):
+    hass.config.language = "fr"
+    calls = async_mock_service(hass, "notify", "notify")
+    registry = ar.async_get(hass)
+    kitchen, office = registry.async_create("Cuisine"), registry.async_create("Bureau")
+    hass.states.async_set("sensor.warm", "24")
+    hass.states.async_set("sensor.outside", "25", {"unit_of_measurement": "°C"})
+    hass.states.async_set("sensor.solar", "700", {"unit_of_measurement": "W/m²"})
+    entry = await home.start(solar_entity="sensor.solar", room_configs=[])
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    configure = hass.config_entries.options.async_configure
+    flow = await configure(flow["flow_id"], {"next_step_id": "rooms"})
+    flow = await configure(flow["flow_id"], {"room_areas": [kitchen.id, office.id]})
+    flow = await configure(flow["flow_id"], {"room_temperature_entity": "sensor.warm", "room_windows": ["south"]})
+    flow = await configure(flow["flow_id"], {"room_temperature_entity": "sensor.warm", "room_windows": ["north"]})
+    await hass.async_block_till_done()
+    assert [room["windows"] for room in entry.options["room_configs"]] == [["south"], ["north"]]
+    hass.config_entries.async_update_entry(
+        entry,
+        options=entry.options
+        | {
+            "notifications_enabled": True, "notify_room_recommendations": True, "notify_window_open": False,
+            "notify_cover_open": True, "notify_cover_close": True,
+        },
+    )
+    await hass.config_entries.async_reload(entry.entry_id)
+
+    async def wait_until(hour):
+        while dt_util.now().hour < hour:
+            freezer.tick(timedelta(minutes=10))
+            hass.states.async_set("sensor.solar", "800" if dt_util.now().hour < 17 else "500", {"unit_of_measurement": "W/m²"})
+            await hass.data["atmoslogic"][entry.entry_id].async_refresh()
+            await hass.async_block_till_done()
+
+    await wait_until(12)
+    state = hass.states.get("sensor.atmoslogic_cuisine")
+    assert state.attributes["cover_recommendation"] == "close"
+    assert state.attributes["sun_on_windows"]["now"] is True
+    assert hass.states.get("sensor.atmoslogic_bureau").attributes["cover_recommendation"] == "open"
+    assert [call.data["title"] for call in calls] == ["Fermer les volets"]
+    assert calls[0].data["message"].startswith("Cuisine · soleil jusqu’à 16:")
+    await wait_until(19)
+    messages = [(call.data["title"], call.data["message"]) for call in calls]
+    assert messages[1:] == [("Ouvrir les volets", "Cuisine · le soleil est passé")]
+
+
+async def test_rain_total_of_the_day(hass, home, freezer):
+    def rain(value):
+        hass.states.async_set("sensor.rain", value, {"unit_of_measurement": "mm", "device_class": "precipitation"})
+
+    async def raining():
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        return hass.states.get("sensor.atmoslogic_laundry").state == "impossible"
+
+    rain("2.4")
+    entry = await home.start(rain_entity="sensor.rain")
+    coordinator = hass.data["atmoslogic"][entry.entry_id]
+    assert not await raining()
+    rain("2.6")
+    assert await raining()
+    freezer.tick(timedelta(minutes=31))
+    assert not await raining()
+    rain("0")
+    assert not await raining()

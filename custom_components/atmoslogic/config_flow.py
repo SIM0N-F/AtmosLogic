@@ -33,6 +33,7 @@ from .const import (
     CONF_RAIN_THRESHOLD,
     CONF_ROOM_AREAS,
     CONF_ROOM_CONFIGS,
+    CONF_ROOM_WINDOWS,
     CONF_ROOM_TEMPERATURE_ENTITY,
     CONF_SOLAR_ENTITY,
     CONF_STRONG_WIND_THRESHOLD,
@@ -79,6 +80,7 @@ from .const import (
 )
 from .drying import LOADS, SUN_EXPOSURES, WIND_FACTORS
 from .rooms import build_room_configs
+from .shading import DIRECTIONS
 
 
 def _entity_selector(domain: str) -> selector.EntitySelector:
@@ -352,6 +354,28 @@ def _room_config_defaults(merged: Mapping[str, object]) -> list[dict[str, str]]:
     return defaults
 
 
+def _room_windows(merged: Mapping[str, object], area_id: str) -> list[str]:
+    """Return the directions already chosen for a room."""
+
+    for room in build_room_configs(None, merged):
+        if room.area_id == area_id:
+            return list(room.windows)
+    return []
+
+
+def _direction_selector() -> selector.SelectSelector:
+    """Return the directions a window can face."""
+
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=list(DIRECTIONS),
+            translation_key="direction",
+            multiple=True,
+            mode=selector.SelectSelectorMode.LIST,
+        )
+    )
+
+
 def _dedupe(values: list[str]) -> list[str]:
     """Deduplicate a list while preserving order."""
 
@@ -614,6 +638,10 @@ class AtmosLogicConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_ROOM_TEMPERATURE_ENTITY,
                     default=default_temperature_entity,
                 ): _entity_selector("sensor"),
+                vol.Optional(
+                    CONF_ROOM_WINDOWS,
+                    default=_room_windows({**entry.data, **entry.options}, area_id),
+                ): _direction_selector(),
             }
         )
 
@@ -638,6 +666,7 @@ class AtmosLogicConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             {
                 "area_id": area_id,
                 "temperature_entity": str(validated[CONF_ROOM_TEMPERATURE_ENTITY]),
+                "windows": list(validated.get(CONF_ROOM_WINDOWS) or []),
             }
         )
 
@@ -713,6 +742,10 @@ class AtmosLogicConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_ROOM_TEMPERATURE_ENTITY,
                     default=default_temperature_entity,
                 ): _entity_selector("sensor"),
+                vol.Optional(
+                    CONF_ROOM_WINDOWS,
+                    default=_room_windows(self._core_data, area_id),
+                ): _direction_selector(),
             }
         )
 
@@ -737,6 +770,7 @@ class AtmosLogicConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             {
                 "area_id": area_id,
                 "temperature_entity": str(validated[CONF_ROOM_TEMPERATURE_ENTITY]),
+                "windows": list(validated.get(CONF_ROOM_WINDOWS) or []),
             }
         )
 
@@ -936,6 +970,10 @@ class AtmosLogicOptionsFlow(config_entries.OptionsFlowWithReload):
                     CONF_ROOM_TEMPERATURE_ENTITY,
                     default=default_temperature_entity,
                 ): _entity_selector("sensor"),
+                vol.Optional(
+                    CONF_ROOM_WINDOWS,
+                    default=_room_windows(self._merged(), area_id),
+                ): _direction_selector(),
             }
         )
 
@@ -960,6 +998,7 @@ class AtmosLogicOptionsFlow(config_entries.OptionsFlowWithReload):
             {
                 "area_id": area_id,
                 "temperature_entity": str(validated[CONF_ROOM_TEMPERATURE_ENTITY]),
+                "windows": list(validated.get(CONF_ROOM_WINDOWS) or []),
             }
         )
 

@@ -305,6 +305,38 @@ def _window_reasons(
     return reasons
 
 
+def _window_shade(config: AtmosLogicConfig, reading: AtmosLogicInput) -> tuple[str, str]:
+    """Advise the covers of a room from the sun on its own windows."""
+
+    sun = reading.window_sun
+    assert sun is not None
+    if reading.sun_above_horizon is False:
+        return "neutral", "nighttime"
+
+    delta = reading.indoor_temperature - reading.target_temperature
+    clear = reading.sunshine >= 0.5 if reading.sunshine is not None else _solar_available(reading)
+    high = max(
+        reading.outdoor_temperature,
+        reading.weather_temperature_forecast_high
+        if reading.weather_temperature_forecast_high is not None
+        else reading.outdoor_temperature,
+    )
+    # A warm day heats the room whatever its temperature this morning.
+    warm = high >= reading.target_temperature + 3 and delta > -2 * config.comfort_margin
+    warm = warm or (delta > config.comfort_margin and high >= reading.target_temperature - 3)
+
+    if warm:
+        if sun.now or sun.soon:
+            # A passing cloud is no reason to open: wait until the sun has left.
+            return ("close", "sun_on_windows") if clear else ("neutral", "clouds")
+        if delta > config.comfort_margin and reading.outdoor_temperature >= reading.indoor_temperature + 4:
+            return "close", "outside_hotter_than_inside"
+        return "open", "sun_left_windows"
+    if sun.now and clear and delta < config.comfort_margin:
+        return "open", "warming_with_sunlight"
+    return "neutral", "neutral_cover_strategy"
+
+
 def _cover_recommendation(
     config: AtmosLogicConfig,
     reading: AtmosLogicInput,
@@ -320,6 +352,9 @@ def _cover_recommendation(
 
     delta = reading.indoor_temperature - reading.target_temperature
     solar = _solar_available(reading)
+
+    if reading.window_sun is not None:
+        return _window_shade(config, reading)[0]
 
     if delta > config.comfort_margin and reading.outdoor_temperature >= reading.indoor_temperature + 1:
         return "close"
@@ -350,6 +385,9 @@ def _cover_reasons(
         return reasons
     if strong_wind:
         reasons.append("strong_wind_detected")
+    if reading.window_sun is not None:
+        reasons.append(_window_shade(config, reading)[1])
+        return reasons
     if _solar_available(reading):
         reasons.append("solar_available")
     if _forecast_hotter_today(reading):
@@ -589,13 +627,20 @@ def compute_recommendation(config: AtmosLogicConfig, reading: AtmosLogicInput) -
         "inputs": {
             key: value
             for key, value in asdict(reading).items()
-            if key not in ("laundry_plans", "airing")
+            if key not in ("laundry_plans", "airing", "window_sun")
         },
         "laundry_plan": describe_plan(laundry_plan) if laundry_plan is not None else None,
         "laundry_loads": {
             load: describe_plan(plan) for load, plan in reading.laundry_plans.items()
         },
         "airing": asdict(reading.airing) if reading.airing is not None else None,
+        "window_sun": {
+            "now": reading.window_sun.now,
+            "until": _iso(reading.window_sun.until),
+            "next_start": _iso(reading.window_sun.next_start),
+        }
+        if reading.window_sun is not None
+        else None,
         "signals": {
             "rain_detected": rain,
             "strong_wind": strong_wind,

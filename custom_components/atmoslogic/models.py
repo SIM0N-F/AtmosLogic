@@ -30,6 +30,7 @@ from .const import (
     DEFAULT_WINDOWS_ENABLED,
 )
 from .drying import DryingPlan
+from .shading import WindowSun
 from .rooms import AtmosLogicRoomConfig
 
 
@@ -101,6 +102,10 @@ class AtmosLogicInput:
     # One plan per load (light, normal, heavy), when an hourly forecast exists.
     laundry_plans: dict[str, DryingPlan] = field(default_factory=dict)
     airing: Airing | None = None
+    # Sun on the windows of the room, when their directions are known.
+    window_sun: WindowSun | None = None
+    # Share of a clear sky, 1 = no cloud.
+    sunshine: float | None = None
 
 
 @dataclass(slots=True)
