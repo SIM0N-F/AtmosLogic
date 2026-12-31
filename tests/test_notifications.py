@@ -110,7 +110,7 @@ class NotificationRulesTest(unittest.TestCase):
         notifications = build_notification_batch(config, previous, current)
 
         self.assertTrue(any(notification.key == "window_open" for notification in notifications))
-        self.assertTrue(any("fenetres" in notification.message for notification in notifications))
+        self.assertTrue(any("windows" in notification.message for notification in notifications))
 
     def test_multiple_rising_rules_are_batched(self) -> None:
         config = make_config()
@@ -188,7 +188,7 @@ class NotificationRulesTest(unittest.TestCase):
             "rooms": [{"name": "Chambre", "next_action_recommended": "open_windows"}],
         }
 
-        notifications = build_notification_batch(config, previous, current, home_summary=home_summary)
+        notifications = build_notification_batch(config, previous, current, home_summary=home_summary, language="fr")
 
         self.assertGreaterEqual(len(notifications), 2)
         self.assertEqual(notifications[0].key, "summary")

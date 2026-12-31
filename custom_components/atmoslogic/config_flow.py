@@ -18,7 +18,11 @@ from .const import (
     CONF_HIGH_HUMIDITY_THRESHOLD,
     CONF_INDOOR_HUMIDITY_ENTITY,
     CONF_INDOOR_TEMPERATURE_ENTITY,
+    CONF_LAUNDRY_COVERED,
     CONF_LAUNDRY_ENABLED,
+    CONF_LAUNDRY_LOAD,
+    CONF_LAUNDRY_SUN,
+    CONF_LAUNDRY_WIND,
     CONF_MODE,
     CONF_NOTIFICATIONS_ENABLED,
     CONF_NOTIFY_ROOM_RECOMMENDATIONS,
@@ -52,7 +56,11 @@ from .const import (
     DEFAULT_NOTIFY_WINDOW_CLOSE,
     DEFAULT_NOTIFY_WINDOW_OPEN,
     DEFAULT_HIGH_HUMIDITY_THRESHOLD,
+    DEFAULT_LAUNDRY_COVERED,
     DEFAULT_LAUNDRY_ENABLED,
+    DEFAULT_LAUNDRY_LOAD,
+    DEFAULT_LAUNDRY_SUN,
+    DEFAULT_LAUNDRY_WIND,
     DEFAULT_MODE,
     DEFAULT_RAIN_THRESHOLD,
     DEFAULT_NOTIFY_ROOM_RECOMMENDATIONS,
@@ -69,6 +77,7 @@ from .const import (
     CONF_ROOM_3_NAME,
     CONF_ROOM_3_TEMPERATURE_ENTITY,
 )
+from .drying import LOADS, SUN_EXPOSURES, WIND_FACTORS
 from .rooms import build_room_configs
 
 
@@ -103,11 +112,11 @@ def _build_general_schema(defaults: Mapping[str, object], *, include_room_areas:
     schema: dict[vol.Marker, object] = {
             vol.Required(
                 CONF_INDOOR_TEMPERATURE_ENTITY,
-                default=defaults.get(CONF_INDOOR_TEMPERATURE_ENTITY),
+                description={"suggested_value": defaults.get(CONF_INDOOR_TEMPERATURE_ENTITY)},
             ): _entity_selector("sensor"),
             vol.Required(
                 CONF_OUTDOOR_TEMPERATURE_ENTITY,
-                default=defaults.get(CONF_OUTDOOR_TEMPERATURE_ENTITY),
+                description={"suggested_value": defaults.get(CONF_OUTDOOR_TEMPERATURE_ENTITY)},
             ): _entity_selector("sensor"),
             vol.Optional(
                 CONF_TARGET_TEMPERATURE,
@@ -115,35 +124,35 @@ def _build_general_schema(defaults: Mapping[str, object], *, include_room_areas:
             ): _number_selector(5.0, 35.0, 0.5),
             vol.Optional(
                 CONF_INDOOR_HUMIDITY_ENTITY,
-                default=defaults.get(CONF_INDOOR_HUMIDITY_ENTITY),
+                description={"suggested_value": defaults.get(CONF_INDOOR_HUMIDITY_ENTITY)},
             ): _entity_selector("sensor"),
             vol.Optional(
                 CONF_OUTDOOR_HUMIDITY_ENTITY,
-                default=defaults.get(CONF_OUTDOOR_HUMIDITY_ENTITY),
+                description={"suggested_value": defaults.get(CONF_OUTDOOR_HUMIDITY_ENTITY)},
             ): _entity_selector("sensor"),
             vol.Optional(
                 CONF_RAIN_ENTITY,
-                default=defaults.get(CONF_RAIN_ENTITY),
+                description={"suggested_value": defaults.get(CONF_RAIN_ENTITY)},
             ): selector.EntitySelector(selector.EntitySelectorConfig()),
             vol.Optional(
                 CONF_WIND_SPEED_ENTITY,
-                default=defaults.get(CONF_WIND_SPEED_ENTITY),
+                description={"suggested_value": defaults.get(CONF_WIND_SPEED_ENTITY)},
             ): _entity_selector("sensor"),
             vol.Optional(
                 CONF_WIND_GUST_ENTITY,
-                default=defaults.get(CONF_WIND_GUST_ENTITY),
+                description={"suggested_value": defaults.get(CONF_WIND_GUST_ENTITY)},
             ): _entity_selector("sensor"),
             vol.Optional(
                 CONF_SOLAR_ENTITY,
-                default=defaults.get(CONF_SOLAR_ENTITY),
+                description={"suggested_value": defaults.get(CONF_SOLAR_ENTITY)},
             ): _entity_selector("sensor"),
             vol.Optional(
                 CONF_CLIMATE_ENTITY,
-                default=defaults.get(CONF_CLIMATE_ENTITY),
+                description={"suggested_value": defaults.get(CONF_CLIMATE_ENTITY)},
             ): _entity_selector("climate"),
             vol.Optional(
                 CONF_WEATHER_ENTITY,
-                default=defaults.get(CONF_WEATHER_ENTITY),
+                description={"suggested_value": defaults.get(CONF_WEATHER_ENTITY)},
             ): _entity_selector("weather"),
             vol.Optional(
                 CONF_COMFORT_MARGIN,
@@ -162,7 +171,7 @@ def _build_general_schema(defaults: Mapping[str, object], *, include_room_areas:
                 default=defaults.get(CONF_RAIN_THRESHOLD, DEFAULT_RAIN_THRESHOLD),
             ): _number_selector(0.0, 1000.0, 0.1),
             vol.Optional(CONF_MODE, default=defaults.get(CONF_MODE, DEFAULT_MODE)): selector.SelectSelector(
-                selector.SelectSelectorConfig(options=list(MODES))
+                selector.SelectSelectorConfig(options=list(MODES), translation_key="mode")
             ),
             vol.Optional(
                 CONF_LAUNDRY_ENABLED,
@@ -190,6 +199,40 @@ def _build_general_schema(defaults: Mapping[str, object], *, include_room_areas:
         ] = _area_selector()
 
     return vol.Schema(schema)
+
+
+def _select(options: tuple[str, ...], translation_key: str) -> selector.SelectSelector:
+    """Return a list of translated choices."""
+
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=list(options),
+            translation_key=translation_key,
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
+def _build_laundry_schema(defaults: Mapping[str, object]) -> vol.Schema:
+    """Build the clothesline form."""
+
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_LAUNDRY_SUN, default=defaults.get(CONF_LAUNDRY_SUN, DEFAULT_LAUNDRY_SUN)
+            ): _select(SUN_EXPOSURES, CONF_LAUNDRY_SUN),
+            vol.Required(
+                CONF_LAUNDRY_WIND, default=defaults.get(CONF_LAUNDRY_WIND, DEFAULT_LAUNDRY_WIND)
+            ): _select(tuple(WIND_FACTORS), CONF_LAUNDRY_WIND),
+            vol.Required(
+                CONF_LAUNDRY_COVERED,
+                default=defaults.get(CONF_LAUNDRY_COVERED, DEFAULT_LAUNDRY_COVERED),
+            ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_LAUNDRY_LOAD, default=defaults.get(CONF_LAUNDRY_LOAD, DEFAULT_LAUNDRY_LOAD)
+            ): _select(tuple(LOADS), CONF_LAUNDRY_LOAD),
+        }
+    )
 
 
 def _build_notification_schema(defaults: Mapping[str, object]) -> vol.Schema:
@@ -238,7 +281,8 @@ def _build_core_schema(defaults: Mapping[str, object], *, include_room_areas: bo
 
     general = dict(_build_general_schema(defaults, include_room_areas=include_room_areas).schema)
     notifications = dict(_build_notification_schema(defaults).schema)
-    return vol.Schema({**general, **notifications})
+    laundry = dict(_build_laundry_schema(defaults).schema)
+    return vol.Schema({**general, **laundry, **notifications})
 
 
 def _prepare_core_schema_input(user_input: dict[str, object]) -> dict[str, object]:
@@ -257,7 +301,7 @@ def _prepare_core_schema_input(user_input: dict[str, object]) -> dict[str, objec
         CONF_WEATHER_ENTITY,
     ):
         if prepared.get(key) is None:
-            prepared[key] = ""
+            prepared.pop(key, None)
     return prepared
 
 
@@ -276,7 +320,7 @@ def _clean_core_data(user_input: dict[str, object]) -> dict[str, object]:
         CONF_CLIMATE_ENTITY,
         CONF_WEATHER_ENTITY,
     ):
-        if cleaned.get(key) == "":
+        if not cleaned.get(key):
             cleaned[key] = None
     return cleaned
 
@@ -325,6 +369,13 @@ class AtmosLogicConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for AtmosLogic."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: config_entries.ConfigEntry) -> AtmosLogicOptionsFlow:
+        """Return the options flow handler."""
+
+        return AtmosLogicOptionsFlow()
 
     def __init__(self) -> None:
         self._core_data: dict[str, object] = {}
@@ -386,7 +437,12 @@ class AtmosLogicConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_menu(
             step_id="reconfigure",
-            menu_options=["reconfigure_general", "reconfigure_notifications", "reconfigure_rooms"],
+            menu_options=[
+                "reconfigure_general",
+                "reconfigure_laundry",
+                "reconfigure_notifications",
+                "reconfigure_rooms",
+            ],
         )
 
     async def async_step_reconfigure_general(self, user_input: dict[str, object] | None = None):
@@ -418,6 +474,19 @@ class AtmosLogicConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             updated_options[CONF_ROOM_CONFIGS] = existing_room_configs
 
         self.hass.config_entries.async_update_entry(entry, options=updated_options)
+        await self.hass.config_entries.async_reload(entry.entry_id)
+        return self.async_abort(reason="reconfigure_successful")
+
+    async def async_step_reconfigure_laundry(self, user_input: dict[str, object] | None = None):
+        entry = self._reconfigure_entry()
+        if entry is None:
+            return self.async_abort(reason="unknown_entry")
+        if user_input is None:
+            return self.async_show_form(
+                step_id="reconfigure_laundry",
+                data_schema=_build_laundry_schema({**entry.data, **entry.options}),
+            )
+        self.hass.config_entries.async_update_entry(entry, options={**entry.options, **user_input})
         await self.hass.config_entries.async_reload(entry.entry_id)
         return self.async_abort(reason="reconfigure_successful")
 
@@ -714,11 +783,10 @@ class AtmosLogicConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_create_entry(title=title, data=data)
 
 
-class AtmosLogicOptionsFlow(config_entries.OptionsFlow):
+class AtmosLogicOptionsFlow(config_entries.OptionsFlowWithReload):
     """Handle options for AtmosLogic."""
 
-    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
-        self.config_entry = config_entry
+    def __init__(self) -> None:
         self._core_data: dict[str, object] = {}
         self._selected_room_area_ids: list[str] = []
         self._room_configs: list[dict[str, str]] = []
@@ -732,7 +800,7 @@ class AtmosLogicOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             return self.async_abort(reason="unexpected_input")
 
-        return self.async_show_menu(step_id="init", menu_options=["general", "notifications", "rooms"])
+        return self.async_show_menu(step_id="init", menu_options=["general", "laundry", "notifications", "rooms"])
 
     async def async_step_general(self, user_input: dict[str, object] | None = None):
         merged = self._merged()
@@ -758,6 +826,13 @@ class AtmosLogicOptionsFlow(config_entries.OptionsFlow):
             self._core_data[CONF_ROOM_CONFIGS] = existing_room_configs
 
         return self.async_create_entry(title="", data=self._core_data)
+
+    async def async_step_laundry(self, user_input: dict[str, object] | None = None):
+        if user_input is None:
+            return self.async_show_form(
+                step_id="laundry", data_schema=_build_laundry_schema(self._merged())
+            )
+        return self.async_create_entry(title="", data={**self._core_data, **user_input})
 
     async def async_step_notifications(self, user_input: dict[str, object] | None = None):
         merged = self._merged()
@@ -912,10 +987,3 @@ class AtmosLogicOptionsFlow(config_entries.OptionsFlow):
         if area is None or not area.temperature_entity_id:
             return None
         return area.temperature_entity_id
-
-
-@callback
-def async_get_options_flow(config_entry: config_entries.ConfigEntry) -> AtmosLogicOptionsFlow:
-    """Return the options flow handler."""
-
-    return AtmosLogicOptionsFlow(config_entry)

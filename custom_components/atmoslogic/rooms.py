@@ -187,3 +187,26 @@ def get_selected_area_ids(values: Mapping[str, Any]) -> tuple[str, ...]:
         return tuple(deduped)
 
     return ()
+
+
+def humidity_entity_for(hass: HomeAssistant, room: AtmosLogicRoomConfig) -> str | None:
+    """Find the humidity sensor of a room without asking the user.
+
+    The sensor chosen in the Area wins, then the one on the same device as the
+    temperature sensor of the room.
+    """
+
+    from homeassistant.helpers import entity_registry
+
+    area = area_registry.async_get(hass).async_get_area(room.area_id)
+    if area is not None and getattr(area, "humidity_entity_id", None):
+        return area.humidity_entity_id
+
+    registry = entity_registry.async_get(hass)
+    entry = registry.async_get(room.temperature_entity)
+    if entry is None or entry.device_id is None:
+        return None
+    for other in entity_registry.async_entries_for_device(registry, entry.device_id):
+        if other.domain == "sensor" and (other.device_class or other.original_device_class) == "humidity":
+            return other.entity_id
+    return None

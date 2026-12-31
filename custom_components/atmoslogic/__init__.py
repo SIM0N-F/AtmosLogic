@@ -140,6 +140,9 @@ async def _async_handle_import_service(hass: HomeAssistant, call: Any) -> None:
         raise HomeAssistantError(f"AtmosLogic import aborted: {result.get('reason', 'unknown')}")
 
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN) if cv is not Any else None
+
+
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Set up AtmosLogic services."""
 
@@ -148,18 +151,24 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
 
 def _async_register_services(hass: HomeAssistant) -> None:
+    async def export_configuration(call: Any) -> None:
+        await _async_handle_export_service(hass, call)
+
+    async def import_configuration(call: Any) -> None:
+        await _async_handle_import_service(hass, call)
+
     if not hass.services.has_service(DOMAIN, "export_configuration"):
         hass.services.async_register(
             DOMAIN,
             "export_configuration",
-            lambda call: _async_handle_export_service(hass, call),
+            export_configuration,
             schema=_export_service_schema(),
         )
     if not hass.services.has_service(DOMAIN, "import_configuration"):
         hass.services.async_register(
             DOMAIN,
             "import_configuration",
-            lambda call: _async_handle_import_service(hass, call),
+            import_configuration,
             schema=_import_service_schema(),
         )
 

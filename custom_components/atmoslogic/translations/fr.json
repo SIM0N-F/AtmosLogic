@@ -25,23 +25,70 @@
           "laundry_enabled": "Activer le module linge",
           "windows_enabled": "Activer le module fenêtres",
           "covers_enabled": "Activer le module volets",
-          "room_areas": "Pièces à surveiller"
+          "room_areas": "Pièces à surveiller",
+          "laundry_sun": "Soleil sur l'étendoir",
+          "laundry_wind": "Vent sur l'étendoir",
+          "laundry_covered": "À l'abri de la pluie",
+          "laundry_load": "Machine habituelle",
+          "notifications_enabled": "Activer les notifications",
+          "notify_summary": "Envoyer un résumé de notification",
+          "notify_room_recommendations": "Notifier les recommandations par pièce",
+          "notify_window_open": "Notifier quand il faut ouvrir les fenetres",
+          "notify_window_close": "Notifier quand il faut fermer les fenetres",
+          "notify_cover_open": "Notifier quand il faut ouvrir les volets",
+          "notify_cover_close": "Notifier quand il faut fermer les volets",
+          "notify_laundry_good": "Notifier quand le linge peut etre etendu"
         }
       },
       "reconfigure": {
         "title": "AtmosLogic",
         "description": "Met à jour la configuration AtmosLogic.",
-        "data": {
-          "room_areas": "Pièces à surveiller"
+        "menu_options": {
+          "reconfigure_general": "Général",
+          "reconfigure_laundry": "Étendoir",
+          "reconfigure_notifications": "Notifications",
+          "reconfigure_rooms": "Pièces"
         }
       },
       "reconfigure_general": {
         "title": "Général",
-        "description": "Ajuste les seuils et les modules."
+        "description": "Ajuste les seuils et les modules.",
+        "data": {
+          "indoor_temperature_entity": "Entité de température intérieure",
+          "outdoor_temperature_entity": "Entité de température extérieure",
+          "target_temperature": "Température cible",
+          "indoor_humidity_entity": "Entité d'humidité intérieure",
+          "outdoor_humidity_entity": "Entité d'humidité extérieure",
+          "rain_entity": "Entité de pluie",
+          "wind_speed_entity": "Entité de vent moyen",
+          "wind_gust_entity": "Entité de rafales",
+          "solar_entity": "Entité de luminosité ou de rayonnement solaire",
+          "climate_entity": "Entité climate",
+          "weather_entity": "Entité météo",
+          "comfort_margin": "Marge de confort",
+          "strong_wind_threshold": "Seuil de vent fort",
+          "high_humidity_threshold": "Seuil d'humidité élevée",
+          "rain_threshold": "Seuil de pluie",
+          "binary_sensors_enabled": "Activer les capteurs binaires",
+          "mode": "Mode",
+          "laundry_enabled": "Activer le module linge",
+          "windows_enabled": "Activer le module fenêtres",
+          "covers_enabled": "Activer le module volets"
+        }
       },
       "reconfigure_notifications": {
         "title": "Notifications",
-        "description": "Configure les bascules de notification."
+        "description": "Configure les bascules de notification.",
+        "data": {
+          "notifications_enabled": "Activer les notifications",
+          "notify_summary": "Envoyer un résumé de notification",
+          "notify_room_recommendations": "Notifier les recommandations par pièce",
+          "notify_window_open": "Notifier quand il faut ouvrir les fenetres",
+          "notify_window_close": "Notifier quand il faut fermer les fenetres",
+          "notify_cover_open": "Notifier quand il faut ouvrir les volets",
+          "notify_cover_close": "Notifier quand il faut fermer les volets",
+          "notify_laundry_good": "Notifier quand le linge peut etre etendu"
+        }
       },
       "reconfigure_rooms": {
         "title": "Pièces",
@@ -70,7 +117,29 @@
         "data": {
           "room_temperature_entity": "Capteur de température"
         }
+      },
+      "reconfigure_laundry": {
+        "title": "Étendoir",
+        "description": "Dis où sèche le linge, pour que le temps de séchage soit juste chez toi.",
+        "data": {
+          "laundry_sun": "Soleil sur l'étendoir",
+          "laundry_wind": "Vent sur l'étendoir",
+          "laundry_covered": "À l'abri de la pluie",
+          "laundry_load": "Machine habituelle"
+        },
+        "data_description": {
+          "laundry_load": "Sert pour le conseil principal. Les deux autres restent disponibles en attributs."
+        }
       }
+    },
+    "error": {
+      "invalid_input": "Vérifie les valeurs"
+    },
+    "abort": {
+      "reconfigure_successful": "Réglages enregistrés",
+      "unknown_entry": "Cette configuration AtmosLogic n'existe plus",
+      "unexpected_input": "Réponse inattendue",
+      "invalid_input": "Cette configuration n'est pas valide"
     }
   },
   "options": {
@@ -78,27 +147,11 @@
       "init": {
         "title": "Options AtmosLogic",
         "description": "Choisis ce que tu veux modifier.",
-        "data": {
-          "indoor_temperature_entity": "Entité de température intérieure",
-          "outdoor_temperature_entity": "Entité de température extérieure",
-          "target_temperature": "Température cible",
-          "indoor_humidity_entity": "Entité d'humidité intérieure",
-          "outdoor_humidity_entity": "Entité d'humidité extérieure",
-          "rain_entity": "Entité de pluie",
-          "wind_speed_entity": "Entité de vent moyen",
-          "wind_gust_entity": "Entité de rafales",
-          "solar_entity": "Entité de luminosité ou de rayonnement solaire",
-          "climate_entity": "Entité climate",
-          "weather_entity": "Entité météo",
-          "comfort_margin": "Marge de confort",
-          "strong_wind_threshold": "Seuil de vent fort",
-          "high_humidity_threshold": "Seuil d'humidité élevée",
-          "rain_threshold": "Seuil de pluie",
-          "binary_sensors_enabled": "Activer les capteurs binaires",
-          "mode": "Mode",
-          "laundry_enabled": "Activer le module linge",
-          "windows_enabled": "Activer le module fenêtres",
-          "covers_enabled": "Activer le module volets"
+        "menu_options": {
+          "general": "Général",
+          "laundry": "Étendoir",
+          "notifications": "Notifications",
+          "rooms": "Pièces"
         }
       },
       "general": {
@@ -141,32 +194,6 @@
           "notify_laundry_good": "Notifier quand le linge peut etre etendu"
         }
       },
-      "reconfigure": {
-        "title": "Options AtmosLogic",
-        "description": "Choisis ce que tu veux modifier."
-      },
-      "reconfigure_general": {
-        "title": "Général",
-        "description": "Ajuste les seuils et les modules."
-      },
-      "reconfigure_notifications": {
-        "title": "Notifications",
-        "description": "Configure les bascules de notification."
-      },
-      "reconfigure_rooms": {
-        "title": "Pièces",
-        "description": "Ajoute, retire ou modifie les zones Home Assistant qu'AtmosLogic doit surveiller. Si aucune zone n'apparaît, commence par associer un capteur de température à cette zone dans Home Assistant.",
-        "data": {
-          "room_areas": "Pièces à surveiller"
-        }
-      },
-      "reconfigure_room": {
-        "title": "Température pour {room_name}",
-        "description": "Associe un capteur de température à {room_name}.",
-        "data": {
-          "room_temperature_entity": "Capteur de température"
-        }
-      },
       "rooms": {
         "title": "Pièces",
         "description": "Ajoute, retire ou modifie les zones Home Assistant qu'AtmosLogic doit surveiller. Si aucune zone n'apparaît, commence par associer un capteur de température à cette zone dans Home Assistant.",
@@ -180,16 +207,70 @@
         "data": {
           "room_temperature_entity": "Capteur de température"
         }
+      },
+      "laundry": {
+        "title": "Étendoir",
+        "description": "Dis où sèche le linge, pour que le temps de séchage soit juste chez toi.",
+        "data": {
+          "laundry_sun": "Soleil sur l'étendoir",
+          "laundry_wind": "Vent sur l'étendoir",
+          "laundry_covered": "À l'abri de la pluie",
+          "laundry_load": "Machine habituelle"
+        },
+        "data_description": {
+          "laundry_load": "Sert pour le conseil principal. Les deux autres restent disponibles en attributs."
+        }
       }
+    },
+    "error": {
+      "invalid_input": "Vérifie les valeurs"
+    },
+    "abort": {
+      "unexpected_input": "Réponse inattendue"
     }
   },
   "entity": {
     "sensor": {
       "home": {
-        "name": "Maison"
+        "name": "Maison",
+        "state": {
+          "comfort": "Confortable",
+          "cool_house": "Rafraîchir la maison",
+          "heat_house": "Chauffer la maison",
+          "preserve_cool": "Garder la fraîcheur",
+          "preserve_heat": "Garder la chaleur",
+          "ventilate": "Ventiler"
+        }
       },
       "laundry": {
-        "name": "Linge"
+        "name": "Linge",
+        "state": {
+          "excellent": "Sèche vite",
+          "good": "Sèche à temps",
+          "average": "Presque sec à temps",
+          "poor": "Ne sèche pas à temps",
+          "impossible": "Pas dehors"
+        }
+      },
+      "room": {
+        "state": {
+          "comfort": "Confortable",
+          "cool_house": "Rafraîchir la maison",
+          "heat_house": "Chauffer la maison",
+          "preserve_cool": "Garder la fraîcheur",
+          "preserve_heat": "Garder la chaleur",
+          "ventilate": "Ventiler"
+        }
+      },
+      "airing": {
+        "name": "Aération",
+        "state": {
+          "air_now": "Aérer maintenant",
+          "not_needed": "Pas nécessaire",
+          "no_gain": "L'air dehors est aussi humide",
+          "too_windy": "Trop de vent",
+          "unknown": "Pas de capteur d'humidité"
+        }
       }
     },
     "binary_sensor": {
@@ -233,6 +314,37 @@
       },
       "notify_laundry_good": {
         "name": "Notifier quand le linge est prêt"
+      }
+    }
+  },
+  "selector": {
+    "laundry_sun": {
+      "options": {
+        "all_day": "Soleil toute la journée",
+        "morning": "Soleil le matin, ombre l'après-midi",
+        "afternoon": "Ombre le matin, soleil l'après-midi",
+        "shade": "Toujours à l'ombre"
+      }
+    },
+    "laundry_wind": {
+      "options": {
+        "exposed": "En plein vent",
+        "normal": "Jardin normal",
+        "sheltered": "Abrité (cour, balcon)"
+      }
+    },
+    "laundry_load": {
+      "options": {
+        "light": "Léger (chemises, draps)",
+        "normal": "Normal (mélangé)",
+        "heavy": "Épais (jeans, serviettes)"
+      }
+    },
+    "mode": {
+      "options": {
+        "auto": "Automatique",
+        "summer": "Été",
+        "winter": "Hiver"
       }
     }
   }

@@ -25,23 +25,70 @@
           "laundry_enabled": "Enable laundry module",
           "windows_enabled": "Enable window module",
           "covers_enabled": "Enable cover module",
-          "room_areas": "Rooms to monitor"
+          "room_areas": "Rooms to monitor",
+          "laundry_sun": "Sun on the clothesline",
+          "laundry_wind": "Wind on the clothesline",
+          "laundry_covered": "Protected from the rain",
+          "laundry_load": "Usual load",
+          "notifications_enabled": "Enable notifications",
+          "notify_summary": "Send a summary notification",
+          "notify_room_recommendations": "Notify room recommendations",
+          "notify_window_open": "Notify when windows should open",
+          "notify_window_close": "Notify when windows should close",
+          "notify_cover_open": "Notify when covers should open",
+          "notify_cover_close": "Notify when covers should close",
+          "notify_laundry_good": "Notify when laundry conditions are good"
         }
       },
       "reconfigure": {
         "title": "AtmosLogic",
         "description": "Update the AtmosLogic configuration.",
-        "data": {
-          "room_areas": "Rooms to monitor"
+        "menu_options": {
+          "reconfigure_general": "General",
+          "reconfigure_laundry": "Clothesline",
+          "reconfigure_notifications": "Notifications",
+          "reconfigure_rooms": "Rooms"
         }
       },
       "reconfigure_general": {
         "title": "General",
-        "description": "Adjust thresholds and feature toggles."
+        "description": "Adjust thresholds and feature toggles.",
+        "data": {
+          "indoor_temperature_entity": "Indoor temperature entity",
+          "outdoor_temperature_entity": "Outdoor temperature entity",
+          "target_temperature": "Target temperature",
+          "indoor_humidity_entity": "Indoor humidity entity",
+          "outdoor_humidity_entity": "Outdoor humidity entity",
+          "rain_entity": "Rain entity",
+          "wind_speed_entity": "Average wind entity",
+          "wind_gust_entity": "Wind gust entity",
+          "solar_entity": "Brightness or solar radiation entity",
+          "climate_entity": "Climate entity",
+          "weather_entity": "Weather entity",
+          "comfort_margin": "Comfort margin",
+          "strong_wind_threshold": "Strong wind threshold",
+          "high_humidity_threshold": "High humidity threshold",
+          "rain_threshold": "Rain threshold",
+          "binary_sensors_enabled": "Enable binary sensors",
+          "mode": "Mode",
+          "laundry_enabled": "Enable laundry module",
+          "windows_enabled": "Enable window module",
+          "covers_enabled": "Enable cover module"
+        }
       },
       "reconfigure_notifications": {
         "title": "Notifications",
-        "description": "Configure notification toggles."
+        "description": "Configure notification toggles.",
+        "data": {
+          "notifications_enabled": "Enable notifications",
+          "notify_summary": "Send a summary notification",
+          "notify_room_recommendations": "Notify room recommendations",
+          "notify_window_open": "Notify when windows should open",
+          "notify_window_close": "Notify when windows should close",
+          "notify_cover_open": "Notify when covers should open",
+          "notify_cover_close": "Notify when covers should close",
+          "notify_laundry_good": "Notify when laundry conditions are good"
+        }
       },
       "reconfigure_rooms": {
         "title": "Rooms",
@@ -70,7 +117,29 @@
         "data": {
           "room_temperature_entity": "Temperature sensor"
         }
+      },
+      "reconfigure_laundry": {
+        "title": "Clothesline",
+        "description": "Tell where the laundry dries, so the drying time is right for you.",
+        "data": {
+          "laundry_sun": "Sun on the clothesline",
+          "laundry_wind": "Wind on the clothesline",
+          "laundry_covered": "Protected from the rain",
+          "laundry_load": "Usual load"
+        },
+        "data_description": {
+          "laundry_load": "Used for the main advice. The two others stay available as attributes."
+        }
       }
+    },
+    "error": {
+      "invalid_input": "Check the values"
+    },
+    "abort": {
+      "reconfigure_successful": "Settings saved",
+      "unknown_entry": "This AtmosLogic setup no longer exists",
+      "unexpected_input": "Unexpected answer",
+      "invalid_input": "This configuration is not valid"
     }
   },
   "options": {
@@ -78,27 +147,11 @@
       "init": {
         "title": "AtmosLogic options",
         "description": "Choose what you want to edit.",
-        "data": {
-          "indoor_temperature_entity": "Indoor temperature entity",
-          "outdoor_temperature_entity": "Outdoor temperature entity",
-          "target_temperature": "Target temperature",
-          "indoor_humidity_entity": "Indoor humidity entity",
-          "outdoor_humidity_entity": "Outdoor humidity entity",
-          "rain_entity": "Rain entity",
-          "wind_speed_entity": "Average wind entity",
-          "wind_gust_entity": "Wind gust entity",
-          "solar_entity": "Brightness or solar radiation entity",
-          "climate_entity": "Climate entity",
-          "weather_entity": "Weather entity",
-          "comfort_margin": "Comfort margin",
-          "strong_wind_threshold": "Strong wind threshold",
-          "high_humidity_threshold": "High humidity threshold",
-          "rain_threshold": "Rain threshold",
-          "binary_sensors_enabled": "Enable binary sensors",
-          "mode": "Mode",
-          "laundry_enabled": "Enable laundry module",
-          "windows_enabled": "Enable window module",
-          "covers_enabled": "Enable cover module"
+        "menu_options": {
+          "general": "General",
+          "laundry": "Clothesline",
+          "notifications": "Notifications",
+          "rooms": "Rooms"
         }
       },
       "general": {
@@ -141,32 +194,6 @@
           "notify_laundry_good": "Notify when laundry conditions are good"
         }
       },
-      "reconfigure": {
-        "title": "AtmosLogic options",
-        "description": "Choose what you want to edit."
-      },
-      "reconfigure_general": {
-        "title": "General",
-        "description": "Adjust thresholds and feature toggles."
-      },
-      "reconfigure_notifications": {
-        "title": "Notifications",
-        "description": "Configure notification toggles."
-      },
-      "reconfigure_rooms": {
-        "title": "Rooms",
-        "description": "Add, remove, or edit the Home Assistant areas AtmosLogic should monitor. If no area appears, first link a temperature sensor to that area in Home Assistant.",
-        "data": {
-          "room_areas": "Rooms to monitor"
-        }
-      },
-      "reconfigure_room": {
-        "title": "Temperature for {room_name}",
-        "description": "Link a temperature sensor for {room_name}.",
-        "data": {
-          "room_temperature_entity": "Temperature sensor"
-        }
-      },
       "rooms": {
         "title": "Rooms",
         "description": "Add, remove, or edit the Home Assistant areas AtmosLogic should monitor. If no area appears, first link a temperature sensor to that area in Home Assistant.",
@@ -180,16 +207,70 @@
         "data": {
           "room_temperature_entity": "Temperature sensor"
         }
+      },
+      "laundry": {
+        "title": "Clothesline",
+        "description": "Tell where the laundry dries, so the drying time is right for you.",
+        "data": {
+          "laundry_sun": "Sun on the clothesline",
+          "laundry_wind": "Wind on the clothesline",
+          "laundry_covered": "Protected from the rain",
+          "laundry_load": "Usual load"
+        },
+        "data_description": {
+          "laundry_load": "Used for the main advice. The two others stay available as attributes."
+        }
       }
+    },
+    "error": {
+      "invalid_input": "Check the values"
+    },
+    "abort": {
+      "unexpected_input": "Unexpected answer"
     }
   },
   "entity": {
     "sensor": {
       "home": {
-        "name": "Home"
+        "name": "Home",
+        "state": {
+          "comfort": "Comfortable",
+          "cool_house": "Cool the house",
+          "heat_house": "Heat the house",
+          "preserve_cool": "Keep the house cool",
+          "preserve_heat": "Keep the heat in",
+          "ventilate": "Ventilate"
+        }
       },
       "laundry": {
-        "name": "Laundry"
+        "name": "Laundry",
+        "state": {
+          "excellent": "Dries fast",
+          "good": "Will dry in time",
+          "average": "Almost dry in time",
+          "poor": "Will not dry in time",
+          "impossible": "Not outside"
+        }
+      },
+      "room": {
+        "state": {
+          "comfort": "Comfortable",
+          "cool_house": "Cool the house",
+          "heat_house": "Heat the house",
+          "preserve_cool": "Keep the house cool",
+          "preserve_heat": "Keep the heat in",
+          "ventilate": "Ventilate"
+        }
+      },
+      "airing": {
+        "name": "Airing",
+        "state": {
+          "air_now": "Air now",
+          "not_needed": "Not needed",
+          "no_gain": "Outside air is as humid",
+          "too_windy": "Too windy",
+          "unknown": "No humidity sensor"
+        }
       }
     },
     "binary_sensor": {
@@ -233,6 +314,37 @@
       },
       "notify_laundry_good": {
         "name": "Notify when laundry is good"
+      }
+    }
+  },
+  "selector": {
+    "laundry_sun": {
+      "options": {
+        "all_day": "Sun all day",
+        "morning": "Sun in the morning, shade in the afternoon",
+        "afternoon": "Shade in the morning, sun in the afternoon",
+        "shade": "Always in the shade"
+      }
+    },
+    "laundry_wind": {
+      "options": {
+        "exposed": "Open to the wind",
+        "normal": "Normal garden",
+        "sheltered": "Sheltered (courtyard, balcony)"
+      }
+    },
+    "laundry_load": {
+      "options": {
+        "light": "Light (shirts, sheets)",
+        "normal": "Normal (mixed)",
+        "heavy": "Heavy (jeans, towels)"
+      }
+    },
+    "mode": {
+      "options": {
+        "auto": "Automatic",
+        "summer": "Summer",
+        "winter": "Winter"
       }
     }
   }

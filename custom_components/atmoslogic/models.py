@@ -5,11 +5,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from .airing import Airing
 from .const import (
     DEFAULT_COMFORT_MARGIN,
     DEFAULT_COVERS_ENABLED,
     DEFAULT_HIGH_HUMIDITY_THRESHOLD,
+    DEFAULT_LAUNDRY_COVERED,
     DEFAULT_LAUNDRY_ENABLED,
+    DEFAULT_LAUNDRY_LOAD,
+    DEFAULT_LAUNDRY_SUN,
+    DEFAULT_LAUNDRY_WIND,
     DEFAULT_MODE,
     DEFAULT_NOTIFICATIONS_ENABLED,
     DEFAULT_NOTIFY_ROOM_RECOMMENDATIONS,
@@ -24,6 +29,7 @@ from .const import (
     DEFAULT_TARGET_TEMPERATURE,
     DEFAULT_WINDOWS_ENABLED,
 )
+from .drying import DryingPlan
 from .rooms import AtmosLogicRoomConfig
 
 
@@ -40,6 +46,10 @@ class AtmosLogicConfig:
     rain_threshold: float = DEFAULT_RAIN_THRESHOLD
     mode: str = DEFAULT_MODE
     laundry_enabled: bool = DEFAULT_LAUNDRY_ENABLED
+    laundry_sun: str = DEFAULT_LAUNDRY_SUN
+    laundry_wind: str = DEFAULT_LAUNDRY_WIND
+    laundry_covered: bool = DEFAULT_LAUNDRY_COVERED
+    laundry_load: str = DEFAULT_LAUNDRY_LOAD
     windows_enabled: bool = DEFAULT_WINDOWS_ENABLED
     covers_enabled: bool = DEFAULT_COVERS_ENABLED
     notifications_enabled: bool = DEFAULT_NOTIFICATIONS_ENABLED
@@ -87,6 +97,10 @@ class AtmosLogicInput:
     weather_condition: str | None = None
     climate_current_temperature: float | None = None
     climate_hvac_action: str | None = None
+    forecast_available: bool = False
+    # One plan per load (light, normal, heavy), when an hourly forecast exists.
+    laundry_plans: dict[str, DryingPlan] = field(default_factory=dict)
+    airing: Airing | None = None
 
 
 @dataclass(slots=True)

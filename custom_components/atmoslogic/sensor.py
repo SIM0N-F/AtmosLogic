@@ -2,27 +2,36 @@
 
 from __future__ import annotations
 
-from homeassistant.components.sensor import SensorEntity, SensorEntityDescription
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorEntityDescription
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import AIRING_ADVICE, DOMAIN, HOME_MODES, LAUNDRY_RECOMMENDATIONS
 from .coordinator import AtmosLogicCoordinator
 from .rooms import AtmosLogicRoomConfig
 
 MAIN_SENSOR_DESCRIPTIONS: tuple[SensorEntityDescription, ...] = (
     SensorEntityDescription(
         key="home",
-        name="Home",
         translation_key="home",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(HOME_MODES),
         icon="mdi:home-analytics",
     ),
     SensorEntityDescription(
         key="laundry",
-        name="Laundry",
         translation_key="laundry",
-        icon="mdi:tumble-dryer",
+        icon="mdi:tshirt-crew-outline",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(LAUNDRY_RECOMMENDATIONS),
+    ),
+    SensorEntityDescription(
+        key="airing",
+        translation_key="airing",
+        icon="mdi:air-filter",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(AIRING_ADVICE),
     ),
 )
 
@@ -46,7 +55,9 @@ async def async_setup_entry(
 
 
 class AtmosLogicMainSensor(CoordinatorEntity[AtmosLogicCoordinator], SensorEntity):
-    """Main AtmosLogic sensor for the house or the laundry module."""
+    """Main AtmosLogic sensor for the house, the laundry or the airing."""
+
+    _attr_has_entity_name = True
 
     def __init__(
         self,
@@ -54,9 +65,7 @@ class AtmosLogicMainSensor(CoordinatorEntity[AtmosLogicCoordinator], SensorEntit
         description: SensorEntityDescription,
     ) -> None:
         super().__init__(coordinator)
-        self._attr_entity_description = description
-        self._attr_icon = description.icon
-        self._attr_name = f"AtmosLogic {description.name}"
+        self.entity_description = description
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{description.key}"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, coordinator.config_entry.entry_id)},
@@ -74,23 +83,32 @@ class AtmosLogicMainSensor(CoordinatorEntity[AtmosLogicCoordinator], SensorEntit
         if data is None:
             return None
 
-        if self._attr_entity_description.key == "home":
+        if self.entity_description.key == "home":
             return data.home_mode
-        if self._attr_entity_description.key == "laundry":
+        if self.entity_description.key == "laundry":
             return data.laundry_recommendation
+        if self.entity_description.key == "airing":
+            return self.coordinator.airing_summary()["advice"]
         return None
 
     @property
     def extra_state_attributes(self) -> dict[str, object] | None:
-        if self._attr_entity_description.key == "home":
+        if self.entity_description.key == "home":
             return self.coordinator.home_summary()
-        if self._attr_entity_description.key == "laundry":
+        if self.entity_description.key == "laundry":
             return self.coordinator.laundry_summary()
+        if self.entity_description.key == "airing":
+            return self.coordinator.airing_summary()
         return None
 
 
 class AtmosLogicRoomSensor(CoordinatorEntity[AtmosLogicCoordinator], SensorEntity):
     """Per-room AtmosLogic sensor."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "room"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(HOME_MODES)
 
     def __init__(
         self,
@@ -99,7 +117,7 @@ class AtmosLogicRoomSensor(CoordinatorEntity[AtmosLogicCoordinator], SensorEntit
     ) -> None:
         super().__init__(coordinator)
         self._room = room
-        self._attr_name = f"AtmosLogic {room.name}"
+        self._attr_name = room.name
         self._attr_icon = "mdi:thermometer"
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{room.key}"
         self._attr_device_info = {

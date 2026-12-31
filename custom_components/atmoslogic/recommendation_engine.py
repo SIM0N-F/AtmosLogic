@@ -14,6 +14,7 @@ from .const import (
     MODE_WINTER,
     WINDOW_RECOMMENDATIONS,
 )
+from .drying import DryingPlan, rate
 from .models import AtmosLogicConfig, AtmosLogicInput, AtmosLogicRecommendation
 
 
@@ -128,8 +129,9 @@ def _confidence(reading: AtmosLogicInput) -> int:
         score -= 10
     if reading.sun_above_horizon is None:
         score -= 5
-    if not reading.weather_rain_forecast and reading.weather_condition is None:
-        score -= 5
+    # Without a forecast, nothing can be said about the next hours.
+    if not reading.forecast_available:
+        score -= 30
 
     return int(clamp(score, 0, 100))
 
@@ -316,7 +318,8 @@ def _cover_recommendation(
     if not config.covers_enabled:
         return "neutral"
 
-    if rain or strong_wind:
+    # Rain is no reason to live in the dark. Only strong wind can damage covers.
+    if strong_wind:
         return "close"
 
     delta = reading.indoor_temperature - reading.target_temperature
@@ -349,8 +352,6 @@ def _cover_reasons(
     if not config.covers_enabled:
         reasons.append("module_disabled")
         return reasons
-    if rain:
-        reasons.append("rain_detected")
     if strong_wind:
         reasons.append("strong_wind_detected")
     if _solar_available(reading):
@@ -515,6 +516,43 @@ def _laundry_recommendation(score: int) -> str:
     return "impossible"
 
 
+def _iso(value: Any) -> str | None:
+    return value.isoformat(timespec="minutes") if value is not None else None
+
+
+def describe_plan(plan: DryingPlan) -> dict[str, Any]:
+    """Flatten a drying plan into attributes."""
+
+    now = plan.now
+    best = plan.best
+    return {
+        "dries_if_hung_now": now.dry_at is not None,
+        "dry_at": _iso(now.dry_at),
+        "dry_percent": round(100 * min(1.0, now.dry_share)),
+        "bring_in_before": _iso(now.end),
+        "bring_in_reason": now.end_reason,
+        "best_start": _iso(best.start) if best else None,
+        "best_dry_at": _iso(best.dry_at) if best else None,
+        "best_bring_in_before": _iso(best.end) if best else None,
+    }
+
+
+def _planned_laundry(plan: DryingPlan) -> tuple[str, int, list[dict[str, Any]], float | None]:
+    """Rate the laundry from the simulation instead of the score."""
+
+    word, score = rate(plan.now)
+    if plan.now.dry_at is not None:
+        reason = "dries_in_time"
+        hours = (plan.now.dry_at - plan.now.start).total_seconds() / 3600
+    else:
+        hours = None
+        reason = {
+            "rain": "rain_before_dry",
+            "night": "night_before_dry",
+        }.get(plan.now.end_reason, "too_slow")
+    return word, score, [{"reason": reason, "delta": 0}], hours
+
+
 def compute_recommendation(config: AtmosLogicConfig, reading: AtmosLogicInput) -> AtmosLogicRecommendation:
     """Compute a full AtmosLogic recommendation from a snapshot."""
 
@@ -527,8 +565,17 @@ def compute_recommendation(config: AtmosLogicConfig, reading: AtmosLogicInput) -
     cover_recommendation = _cover_recommendation(config, reading, rain, strong_wind)
     laundry_score, laundry_components, drying_window_hours = _laundry_score(config, reading, rain, strong_wind)
     laundry_recommendation = _laundry_recommendation(laundry_score)
-    laundry_reasons = _laundry_reasons(reading, rain, strong_wind, laundry_components, drying_window_hours)
-    drying_time_estimation = _drying_time_estimation(drying_window_hours)
+    laundry_plan = reading.laundry_plans.get(config.laundry_load) if config.laundry_enabled else None
+    if laundry_plan is not None:
+        laundry_recommendation, laundry_score, laundry_components, drying_hours = _planned_laundry(laundry_plan)
+        drying_window_hours = max(
+            0.0, (laundry_plan.now.end - laundry_plan.now.start).total_seconds() / 3600
+        )
+        laundry_reasons = [laundry_components[0]["reason"]]
+        drying_time_estimation = _drying_time_estimation(drying_hours) or "impossible"
+    else:
+        laundry_reasons = _laundry_reasons(reading, rain, strong_wind, laundry_components, drying_window_hours)
+        drying_time_estimation = _drying_time_estimation(drying_window_hours)
     forecast_hot_day = _forecast_hotter_today(reading)
     forecast_temperature_delta = _forecast_temperature_delta(reading)
 
@@ -543,7 +590,16 @@ def compute_recommendation(config: AtmosLogicConfig, reading: AtmosLogicInput) -
             "covers_enabled": config.covers_enabled,
             "laundry_enabled": config.laundry_enabled,
         },
-        "inputs": asdict(reading),
+        "inputs": {
+            key: value
+            for key, value in asdict(reading).items()
+            if key not in ("laundry_plans", "airing")
+        },
+        "laundry_plan": describe_plan(laundry_plan) if laundry_plan is not None else None,
+        "laundry_loads": {
+            load: describe_plan(plan) for load, plan in reading.laundry_plans.items()
+        },
+        "airing": asdict(reading.airing) if reading.airing is not None else None,
         "signals": {
             "rain_detected": rain,
             "strong_wind": strong_wind,

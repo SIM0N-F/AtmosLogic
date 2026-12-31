@@ -16,31 +16,26 @@ from .coordinator import AtmosLogicCoordinator
 BINARY_SENSOR_DESCRIPTIONS: tuple[BinarySensorEntityDescription, ...] = (
     BinarySensorEntityDescription(
         key="open_windows_recommended",
-        name="Open windows recommended",
         translation_key="open_windows_recommended",
         icon="mdi:window-open-variant",
     ),
     BinarySensorEntityDescription(
         key="close_windows_recommended",
-        name="Close windows recommended",
         translation_key="close_windows_recommended",
         icon="mdi:window-closed-variant",
     ),
     BinarySensorEntityDescription(
         key="open_covers_recommended",
-        name="Open covers recommended",
         translation_key="open_covers_recommended",
         icon="mdi:blinds-open",
     ),
     BinarySensorEntityDescription(
         key="close_covers_recommended",
-        name="Close covers recommended",
         translation_key="close_covers_recommended",
         icon="mdi:blinds",
     ),
     BinarySensorEntityDescription(
         key="good_for_laundry",
-        name="Good for laundry",
         translation_key="good_for_laundry",
         icon="mdi:tumble-dryer-check",
     ),
@@ -66,15 +61,15 @@ async def async_setup_entry(
 class AtmosLogicBinarySensor(CoordinatorEntity[AtmosLogicCoordinator], BinarySensorEntity):
     """AtmosLogic binary sensor."""
 
+    _attr_has_entity_name = True
+
     def __init__(
         self,
         coordinator: AtmosLogicCoordinator,
         description: BinarySensorEntityDescription,
     ) -> None:
         super().__init__(coordinator)
-        self._attr_entity_description = description
-        self._attr_icon = description.icon
-        self._attr_name = f"AtmosLogic {description.name}"
+        self.entity_description = description
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{description.key}"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, coordinator.config_entry.entry_id)},
@@ -92,7 +87,7 @@ class AtmosLogicBinarySensor(CoordinatorEntity[AtmosLogicCoordinator], BinarySen
         if data is None:
             return None
 
-        key = self._attr_entity_description.key
+        key = self.entity_description.key
         if key == "open_windows_recommended":
             return data.open_windows_recommended
         if key == "close_windows_recommended":
@@ -104,10 +99,3 @@ class AtmosLogicBinarySensor(CoordinatorEntity[AtmosLogicCoordinator], BinarySen
         if key == "good_for_laundry":
             return data.good_for_laundry
         return None
-
-    @property
-    def extra_state_attributes(self) -> dict[str, object] | None:
-        data = self.coordinator.data
-        if data is None:
-            return None
-        return data.details

@@ -94,6 +94,8 @@ async def async_setup_entry(
 class AtmosLogicNotificationSwitch(CoordinatorEntity[AtmosLogicCoordinator], SwitchEntity):
     """Switch that updates AtmosLogic notification options."""
 
+    _attr_has_entity_name = True
+
     def __init__(
         self,
         coordinator: AtmosLogicCoordinator,
@@ -101,7 +103,7 @@ class AtmosLogicNotificationSwitch(CoordinatorEntity[AtmosLogicCoordinator], Swi
     ) -> None:
         super().__init__(coordinator)
         self._description = description
-        self._attr_name = f"AtmosLogic {description.name}"
+        self._attr_translation_key = description.key
         self._attr_icon = description.icon
         self._attr_entity_category = EntityCategory.CONFIG
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{description.key}"

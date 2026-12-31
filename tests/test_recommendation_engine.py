@@ -100,7 +100,8 @@ class RecommendationEngineTest(unittest.TestCase):
         recommendation = compute_recommendation(config, reading)
 
         self.assertEqual(recommendation.window_recommendation, "keep_closed")
-        self.assertEqual(recommendation.cover_recommendation, "close")
+        # Rain alone must not take the daylight away.
+        self.assertEqual(recommendation.cover_recommendation, "neutral")
         self.assertLess(recommendation.laundry_score, 50)
         self.assertEqual(recommendation.laundry_recommendation, "impossible")
 

@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import timedelta
-from datetime import timezone
+from datetime import datetime, timedelta, timezone
 import logging
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, State
+from homeassistant.const import UnitOfSpeed, UnitOfTemperature
+from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import SpeedConverter, TemperatureConverter
 
+from .airing import Airing, advise
 from .const import (
     CONF_CLIMATE_ENTITY,
     CONF_COMFORT_MARGIN,
@@ -20,7 +24,11 @@ from .const import (
     CONF_HIGH_HUMIDITY_THRESHOLD,
     CONF_INDOOR_HUMIDITY_ENTITY,
     CONF_INDOOR_TEMPERATURE_ENTITY,
+    CONF_LAUNDRY_COVERED,
     CONF_LAUNDRY_ENABLED,
+    CONF_LAUNDRY_LOAD,
+    CONF_LAUNDRY_SUN,
+    CONF_LAUNDRY_WIND,
     CONF_MODE,
     CONF_NOTIFICATIONS_ENABLED,
     CONF_NOTIFY_ROOM_RECOMMENDATIONS,
@@ -52,7 +60,11 @@ from .const import (
     DEFAULT_NOTIFY_WINDOW_OPEN,
     DEFAULT_BINARY_SENSORS_ENABLED,
     DEFAULT_HIGH_HUMIDITY_THRESHOLD,
+    DEFAULT_LAUNDRY_COVERED,
     DEFAULT_LAUNDRY_ENABLED,
+    DEFAULT_LAUNDRY_LOAD,
+    DEFAULT_LAUNDRY_SUN,
+    DEFAULT_LAUNDRY_WIND,
     DEFAULT_MODE,
     DEFAULT_RAIN_THRESHOLD,
     DEFAULT_NOTIFY_ROOM_RECOMMENDATIONS,
@@ -61,12 +73,22 @@ from .const import (
     DEFAULT_TARGET_TEMPERATURE,
     DEFAULT_WINDOWS_ENABLED,
     DOMAIN,
+    FORECAST_INTERVAL_MINUTES,
     UPDATE_INTERVAL_MINUTES,
+)
+from .drying import (
+    LOADS,
+    RAIN_CONDITIONS,
+    DryingPlan,
+    DryingSetup,
+    WeatherHour,
+    plan,
+    saturation_pressure,
 )
 from .models import AtmosLogicConfig, AtmosLogicInput, AtmosLogicRecommendation
 from .notification_rules import build_notification_batch
 from .recommendation_engine import compute_recommendation
-from .rooms import build_room_configs
+from .rooms import build_room_configs, humidity_entity_for
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -105,9 +127,13 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
         self._unsubscribers: list[Callable[[], None]] = []
         self._last_recommendation: AtmosLogicRecommendation | None = None
         self._room_recommendations: dict[str, AtmosLogicRecommendation] = {}
+        self._forecasts: list[dict[str, Any]] = []
+        self._forecast_hourly = False
+        self._forecast_read_at: datetime | None = None
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name=f"{DOMAIN}-{entry.entry_id}",
             update_interval=timedelta(minutes=UPDATE_INTERVAL_MINUTES),
         )
@@ -127,6 +153,10 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
             rain_threshold=float(merged.get(CONF_RAIN_THRESHOLD, DEFAULT_RAIN_THRESHOLD)),
             mode=str(merged.get(CONF_MODE, DEFAULT_MODE)),
             laundry_enabled=bool(merged.get(CONF_LAUNDRY_ENABLED, DEFAULT_LAUNDRY_ENABLED)),
+            laundry_sun=str(merged.get(CONF_LAUNDRY_SUN, DEFAULT_LAUNDRY_SUN)),
+            laundry_wind=str(merged.get(CONF_LAUNDRY_WIND, DEFAULT_LAUNDRY_WIND)),
+            laundry_covered=bool(merged.get(CONF_LAUNDRY_COVERED, DEFAULT_LAUNDRY_COVERED)),
+            laundry_load=str(merged.get(CONF_LAUNDRY_LOAD, DEFAULT_LAUNDRY_LOAD)),
             windows_enabled=bool(merged.get(CONF_WINDOWS_ENABLED, DEFAULT_WINDOWS_ENABLED)),
             covers_enabled=bool(merged.get(CONF_COVERS_ENABLED, DEFAULT_COVERS_ENABLED)),
             notifications_enabled=bool(merged.get(CONF_NOTIFICATIONS_ENABLED, DEFAULT_NOTIFICATIONS_ENABLED)),
@@ -194,16 +224,21 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
                 deduped.append(entity_id)
         return tuple(deduped)
 
+    @callback
     def _handle_state_change(self, _event: object) -> None:
-        self.hass.add_job(self.async_request_refresh)
+        self.hass.async_create_task(self.async_request_refresh())
 
     async def _async_update_data(self) -> AtmosLogicRecommendation | None:
         config = self.config
+        await self._read_forecasts(config)
+        plans = self._laundry_plans(config) if config.laundry_enabled else {}
         previous_recommendation = self._last_recommendation
         previous_room_recommendations = dict(self._room_recommendations)
         recommendation = self._build_recommendation_for_entity(
             config,
             config.indoor_temperature_entity,
+            plans=plans,
+            humidity_entity=config.indoor_humidity_entity,
         )
         self._room_recommendations = {}
         for room in config.room_configs:
@@ -212,6 +247,7 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
                 room.temperature_entity,
                 room_key=room.key,
                 room_name=room.name,
+                humidity_entity=humidity_entity_for(self.hass, room),
             )
 
         await self._maybe_send_notifications(
@@ -220,10 +256,166 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
             recommendation,
             previous_room_recommendations,
             dict(self._room_recommendations),
-            self.home_summary(),
+            self.home_summary(recommendation),
         )
         self._last_recommendation = recommendation
         return recommendation
+
+    async def _read_forecasts(self, config: AtmosLogicConfig) -> None:
+        """Ask the weather entity for its forecast, hourly if it has one."""
+
+        now = dt_util.utcnow()
+        if config.weather_entity is None:
+            self._forecasts, self._forecast_hourly = [], False
+            return
+        if (
+            self._forecast_read_at is not None
+            and now - self._forecast_read_at < timedelta(minutes=FORECAST_INTERVAL_MINUTES)
+        ):
+            return
+
+        for kind in ("hourly", "twice_daily", "daily"):
+            try:
+                response = await self.hass.services.async_call(
+                    "weather",
+                    "get_forecasts",
+                    {"entity_id": config.weather_entity, "type": kind},
+                    blocking=True,
+                    return_response=True,
+                )
+            except HomeAssistantError as err:
+                # This weather entity does not offer this kind of forecast.
+                _LOGGER.debug("No %s forecast from %s: %s", kind, config.weather_entity, err)
+                continue
+            forecasts = ((response or {}).get(config.weather_entity) or {}).get("forecast")
+            if forecasts:
+                self._forecasts = list(forecasts)
+                self._forecast_hourly = kind == "hourly"
+                self._forecast_read_at = now
+                return
+        if self._forecast_read_at is not None and now - self._forecast_read_at > timedelta(hours=3):
+            self._forecasts, self._forecast_hourly = [], False
+
+    def _to_celsius(self, value: float | None, unit: str | None) -> float | None:
+        if value is None or unit not in (UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.KELVIN):
+            return value
+        return TemperatureConverter.convert(value, unit, UnitOfTemperature.CELSIUS)
+
+    def _to_kmh(self, value: float | None, unit: str | None) -> float | None:
+        if value is None or unit == UnitOfSpeed.KILOMETERS_PER_HOUR:
+            return value
+        if unit not in SpeedConverter.VALID_UNITS:
+            return value
+        return SpeedConverter.convert(value, unit, UnitOfSpeed.KILOMETERS_PER_HOUR)
+
+    def _read_with_unit(self, entity_id: str | None, convert: Callable[..., float | None]) -> float | None:
+        """Read a sensor in the unit of the calculations."""
+
+        state = self.hass.states.get(entity_id) if entity_id else None
+        if state is None:
+            return None
+        return convert(_coerce_float(state.state), state.attributes.get("unit_of_measurement"))
+
+    def _weather_hours(self, config: AtmosLogicConfig) -> list[WeatherHour]:
+        """Measured weather for the current hour, then the forecast."""
+
+        state = self.hass.states.get(config.weather_entity) if config.weather_entity else None
+        if state is None or not self._forecast_hourly:
+            return []
+
+        temperature_unit = state.attributes.get("temperature_unit")
+        wind_unit = state.attributes.get("wind_speed_unit")
+        now = dt_util.utcnow()
+        outdoor = self._read_with_unit(config.outdoor_temperature_entity, self._to_celsius)
+        humidity = self._read_numeric(config.outdoor_humidity_entity)
+        if humidity is None:
+            humidity = self._read_state_attribute(state, "humidity")
+
+        hours: list[WeatherHour] = []
+        for forecast in self._forecasts:
+            start = self._forecast_datetime(forecast)
+            temperature = self._to_celsius(_coerce_float(forecast.get("temperature")), temperature_unit)
+            if start is None or temperature is None:
+                continue
+            forecast_humidity = _coerce_float(forecast.get("humidity"))
+            if forecast_humidity is None:
+                if humidity is None or outdoor is None:
+                    continue
+                # Keep the water of the air as it is now: warmer means drier.
+                forecast_humidity = min(
+                    100.0,
+                    humidity * saturation_pressure(outdoor) / saturation_pressure(temperature),
+                )
+            hours.append(
+                WeatherHour(
+                    start=start,
+                    temperature=temperature,
+                    humidity=forecast_humidity,
+                    wind_speed=self._to_kmh(_coerce_float(forecast.get("wind_speed")), wind_unit) or 0.0,
+                    condition=forecast.get("condition"),
+                    precipitation=_coerce_float(forecast.get("precipitation")) or 0.0,
+                    cloud_coverage=_coerce_float(forecast.get("cloud_coverage")),
+                )
+            )
+        hours.sort(key=lambda hour: hour.start)
+        if not hours:
+            return []
+
+        current = next((hour for hour in reversed(hours) if hour.start <= now), hours[0])
+        later = [hour for hour in hours if hour.start > now]
+        wind = self._read_with_unit(config.wind_speed_entity, self._to_kmh)
+        raining = self._read_bool(config.rain_entity) if config.rain_entity else None
+        condition = current.condition
+        precipitation = current.precipitation
+        if raining is not None:
+            # A rain sensor is right about now, whatever the forecast said.
+            precipitation = max(precipitation, 1.0) if raining else 0.0
+            if raining:
+                condition = "rainy"
+            elif condition in RAIN_CONDITIONS:
+                condition = "cloudy"
+        measured = WeatherHour(
+            start=now - timedelta(seconds=1),
+            temperature=outdoor if outdoor is not None else current.temperature,
+            humidity=humidity if humidity is not None else current.humidity,
+            wind_speed=wind if wind is not None else current.wind_speed,
+            condition=condition,
+            precipitation=precipitation,
+            cloud_coverage=current.cloud_coverage,
+        )
+        return [measured, *later]
+
+    def _laundry_plans(self, config: AtmosLogicConfig) -> dict[str, DryingPlan]:
+        """Simulate the drying of each kind of load."""
+
+        hours = self._weather_hours(config)
+        if len(hours) < 2:
+            return {}
+        setup = DryingSetup(
+            latitude=self.hass.config.latitude,
+            longitude=self.hass.config.longitude,
+            sun=config.laundry_sun,
+            wind=config.laundry_wind,
+            covered=config.laundry_covered,
+            rain_threshold=config.rain_threshold,
+        )
+        now = dt_util.now()
+        return {load: plan(hours, now, water, setup) for load, water in LOADS.items()}
+
+    def _airing(
+        self,
+        config: AtmosLogicConfig,
+        reading: AtmosLogicInput,
+        indoor_humidity: float | None,
+    ) -> Airing:
+        winds = [value for value in (reading.wind_speed, reading.wind_gust) if value is not None]
+        return advise(
+            reading.indoor_temperature,
+            indoor_humidity,
+            reading.outdoor_temperature,
+            reading.outdoor_humidity,
+            strong_wind=bool(winds) and max(winds) >= config.strong_wind_threshold,
+        )
 
     def _fallback_recommendation(
         self,
@@ -301,6 +493,8 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
         *,
         room_key: str | None = None,
         room_name: str | None = None,
+        plans: dict[str, DryingPlan] | None = None,
+        humidity_entity: str | None = None,
     ) -> AtmosLogicRecommendation:
         reading = self._build_input(config, indoor_temperature_entity)
         if reading is None:
@@ -312,6 +506,8 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
                 ],
             )
         else:
+            reading.laundry_plans = plans or {}
+            reading.airing = self._airing(config, reading, self._read_numeric(humidity_entity))
             recommendation = compute_recommendation(config, reading)
 
         if room_key is not None:
@@ -344,6 +540,7 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
             previous_room_recommendations=previous_room_recommendations,
             current_room_recommendations=current_room_recommendations,
             home_summary=home_summary,
+            language=self.hass.config.language,
         )
         if not notifications:
             return
@@ -403,6 +600,7 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
             "indoor_temperature": details.get("inputs", {}).get("indoor_temperature"),
             "outdoor_temperature": details.get("inputs", {}).get("outdoor_temperature"),
             "target_temperature": details.get("inputs", {}).get("target_temperature"),
+            "airing": details.get("airing"),
         }
 
     def laundry_summary(self) -> dict[str, Any]:
@@ -429,12 +627,44 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
             "sunset_in_hours": inputs.get("sun_next_setting_hours"),
             "reasons": details.get("reasons", {}).get("laundry", []),
             "confidence": details.get("confidence", 0),
+            "load": self.config.laundry_load,
+            **(details.get("laundry_plan") or {}),
+            "loads": details.get("laundry_loads") or {},
         }
 
-    def home_summary(self) -> dict[str, Any]:
+    def airing_summary(self) -> dict[str, Any]:
+        """Return which rooms need fresh air, the most humid first."""
+
+        rooms = []
+        for room in self.config.room_configs:
+            recommendation = self._room_recommendations.get(room.key)
+            airing = recommendation.details.get("airing") if recommendation else None
+            if airing and airing["advice"] != "unknown":
+                rooms.append({"name": room.name, "area_id": room.area_id, **airing})
+        if not rooms and self.data is not None:
+            airing = self.data.details.get("airing")
+            if airing and airing["advice"] != "unknown":
+                rooms.append({"name": None, "area_id": None, **airing})
+        rooms.sort(key=lambda room: -(room["indoor_humidity"] or 0))
+        to_air = [room for room in rooms if room["advice"] == "air_now"]
+        for advice in ("air_now", "too_windy", "no_gain", "not_needed"):
+            if any(room["advice"] == advice for room in rooms):
+                break
+        else:
+            advice = "unknown"
+        risks = {room["mould_risk"] for room in rooms}
+        return {
+            "advice": advice,
+            "minutes": to_air[0]["minutes"] if to_air else None,
+            "rooms_to_air": [room["name"] for room in to_air if room["name"]],
+            "mould_risk": next((risk for risk in ("high", "medium", "low") if risk in risks), None),
+            "rooms": rooms,
+        }
+
+    def home_summary(self, recommendation: AtmosLogicRecommendation | None = None) -> dict[str, Any]:
         """Return a flattened attribute payload for the house sensor."""
 
-        recommendation = self.data
+        recommendation = recommendation or self.data
         if recommendation is None:
             return {}
 
@@ -534,8 +764,8 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
         return int(round(sum(scores) / len(scores)))
 
     def _build_input(self, config: AtmosLogicConfig, indoor_temperature_entity: str) -> AtmosLogicInput | None:
-        indoor_temperature = self._read_numeric(indoor_temperature_entity)
-        outdoor_temperature = self._read_numeric(config.outdoor_temperature_entity)
+        indoor_temperature = self._read_with_unit(indoor_temperature_entity, self._to_celsius)
+        outdoor_temperature = self._read_with_unit(config.outdoor_temperature_entity, self._to_celsius)
         if indoor_temperature is None or outdoor_temperature is None:
             return None
 
@@ -544,8 +774,8 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
         sun_state = self.hass.states.get("sun.sun")
 
         rain_detected = self._read_bool(config.rain_entity)
-        wind_speed = self._read_numeric(config.wind_speed_entity)
-        wind_gust = self._read_numeric(config.wind_gust_entity)
+        wind_speed = self._read_with_unit(config.wind_speed_entity, self._to_kmh)
+        wind_gust = self._read_with_unit(config.wind_gust_entity, self._to_kmh)
         solar_value, solar_unit = self._read_solar(config.solar_entity)
         sun_above_horizon = self._sun_above_horizon(sun_state)
         weather_rain_forecast = self._weather_rain_forecast(weather_state, config.rain_threshold) if weather_state else False
@@ -561,12 +791,20 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
 
         if weather_state is not None:
             weather_rain = self._weather_rain(weather_state, config.rain_threshold)
-            rain_detected = rain_detected or weather_rain
+            # The rain sensor of the user is better than a regional weather service.
+            if config.rain_entity is None:
+                rain_detected = weather_rain
 
             if wind_speed is None:
-                wind_speed = self._read_state_attribute(weather_state, "wind_speed")
+                wind_speed = self._to_kmh(
+                    self._read_state_attribute(weather_state, "wind_speed"),
+                    weather_state.attributes.get("wind_speed_unit"),
+                )
             if wind_gust is None:
-                wind_gust = self._read_state_attribute(weather_state, "wind_gust")
+                wind_gust = self._to_kmh(
+                    self._read_state_attribute(weather_state, "wind_gust_speed"),
+                    weather_state.attributes.get("wind_speed_unit"),
+                )
 
             if solar_value is None:
                 solar_value, solar_unit = self._weather_solar(weather_state)
@@ -615,7 +853,10 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
             weather_temperature_forecast_high=weather_temperature_forecast_high,
             weather_temperature_forecast_low=weather_temperature_forecast_low,
             weather_temperature_forecast_high_hours=weather_temperature_forecast_high_hours,
-            weather_condition=weather_state.state if weather_state is not None else None,
+            weather_condition=(
+                weather_state.state if weather_state is not None and config.rain_entity is None else None
+            ),
+            forecast_available=bool(self._forecasts),
             climate_current_temperature=climate_current_temperature,
             climate_hvac_action=str(climate_hvac_action) if climate_hvac_action is not None else None,
         )
@@ -704,7 +945,7 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
 
         horizon = dt_util.utcnow() + timedelta(hours=12)
         closest_hours: float | None = None
-        for forecast in forecasts[:6]:
+        for forecast in forecasts:
             if not isinstance(forecast, dict):
                 continue
 
@@ -753,7 +994,8 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
         forecast_low: float | None = None
         forecast_high_hours: float | None = None
 
-        for forecast in forecasts[:12]:
+        unit = state.attributes.get("temperature_unit")
+        for forecast in forecasts:
             if not isinstance(forecast, dict):
                 continue
 
@@ -768,7 +1010,7 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
             else:
                 hours = None
 
-            temperature = _coerce_float(forecast.get("temperature"))
+            temperature = self._to_celsius(_coerce_float(forecast.get("temperature")), unit)
             if temperature is not None:
                 if forecast_high is None or temperature > forecast_high:
                     forecast_high = temperature
@@ -776,18 +1018,14 @@ class AtmosLogicCoordinator(DataUpdateCoordinator[AtmosLogicRecommendation | Non
                 if forecast_low is None or temperature < forecast_low:
                     forecast_low = temperature
 
-            templow = _coerce_float(forecast.get("templow"))
+            templow = self._to_celsius(_coerce_float(forecast.get("templow")), unit)
             if templow is not None and (forecast_low is None or templow < forecast_low):
                 forecast_low = templow
 
         return forecast_high, forecast_low, forecast_high_hours
 
-    def _weather_forecasts(self, state: State) -> list[dict[str, object]]:
-        for attribute in ("forecast_hourly", "forecast", "forecast_daily"):
-            forecasts = state.attributes.get(attribute)
-            if isinstance(forecasts, list):
-                return [forecast for forecast in forecasts if isinstance(forecast, dict)]
-        return []
+    def _weather_forecasts(self, _state: State) -> list[dict[str, Any]]:
+        return [forecast for forecast in self._forecasts if isinstance(forecast, dict)]
 
     def _forecast_datetime(self, forecast: dict[str, object]):
         for key in ("datetime", "datetime_start", "time"):

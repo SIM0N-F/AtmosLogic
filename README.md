@@ -11,7 +11,8 @@ AtmosLogic is a Home Assistant custom integration that turns indoor climate data
 - open or close windows
 - open or close covers
 - whether the home is in a comfortable, cooling, heating, or preserve mode
-- whether conditions are good for drying laundry outside
+- when to hang the laundry, when it will be dry and when to bring it in
+- which rooms need a few minutes of fresh air
 
 This version is intentionally advisory only. It does not control any equipment directly. Instead, it exposes a small set of rich `sensor` entities that you can reuse in your own Home Assistant automations.
 
@@ -73,6 +74,7 @@ Optional tuning:
 - optional binary sensors toggle
 - notifications toggle
 - per-rule notification toggles for windows, covers, and laundry
+- where your clothesline is (sun, wind, roof) and your usual load
 - optional Home Assistant rooms, discovered from your Areas and linked to the temperature sensor configured on each Area
 - export/import services for backup and restore
 
@@ -81,12 +83,46 @@ The configuration dialog now starts with a small menu, so the room management pa
 You can add, remove, or edit monitored Areas from that dedicated Rooms panel, then link a temperature sensor for each one.
 You can also reconfigure the integration from the device page when Home Assistant exposes the reconfigure action for the device.
 
+## Laundry
+
+AtmosLogic simulates the drying hour by hour. It starts with your own sensors (the weather now), then follows the hourly forecast of the weather entity.
+
+For each hour it computes how much water the sun, the wind and the dry air take from the fabric. The laundry must be dry before the rain and before the dew of the evening. So it never tells you to hang it at night, or an hour before.
+
+In **Configure > Clothesline**, set:
+
+- the sun: all day, morning only, afternoon only, or always in the shade
+- the wind: open, normal or sheltered
+- if it is protected from the rain
+- your usual load: light, normal or heavy
+
+`sensor.atmoslogic_laundry` says if it would dry when hung now. Its attributes give the details, for the usual load and in `loads` for the three of them:
+
+| Attribute | Meaning |
+|---|---|
+| `dries_if_hung_now` | Dry in time if hung now |
+| `dry_at` | When it would be dry |
+| `dry_percent` | How dry it would be at the end |
+| `bring_in_before`, `bring_in_reason` | When to bring it in, because of `rain` or `night` |
+| `best_start`, `best_dry_at` | The next good time, within 3 days |
+
+Your weather entity needs an hourly forecast. Without it, AtmosLogic falls back on the older and simpler score.
+
+The drying times are estimates. The fabric, the spin speed and the space between clothes also matter.
+
+## Airing
+
+`sensor.atmoslogic_airing` compares the water in the air inside and outside. Cold air holds little water: even on a wet winter day, a few minutes with the windows open can dry a room.
+
+The humidity sensor of each room is found alone: the one chosen in the Area, or the one on the same device as the temperature sensor. The attributes give the rooms to air, for how long, and an estimate of the mould risk on a cold wall.
+
 ## Entities
 
 ### Sensors
 
 - `sensor.atmoslogic_home`
 - `sensor.atmoslogic_laundry`
+- `sensor.atmoslogic_airing`
 - one `sensor.atmoslogic_<area>` per configured Home Assistant Area
   - each room sensor exposes the current mode plus detailed attributes
 
@@ -121,7 +157,7 @@ If the standard `notify.notify` service is not available, AtmosLogic falls back 
 
 For quick access from the device page, the notification settings are available in a dedicated Notifications panel and as config switches inside the AtmosLogic device.
 
-Laundry recommendations also take into account nighttime and short-term rain forecasts when the data is available, so "good for laundry" is reserved for a real drying window.
+Notifications are in French if Home Assistant is in French, and in English otherwise.
 
 Room management lives in the dedicated `Rooms` panel in the integration options, where you can add or edit one temperature sensor per Home Assistant Area.
 
@@ -150,9 +186,9 @@ This is useful for moving a setup between Home Assistant instances or restoring 
 - If indoor temperature is above target plus margin, the integration favors cooling.
 - If indoor temperature is below target minus margin, it favors heating.
 - Windows close when rain or strong wind is detected.
-- Covers close when it is hot outside and the home needs cooling.
+- Covers close when it is hot outside and the home needs cooling, or in strong wind. Rain alone does not close them.
 - Covers open when the home needs heating and sunlight is available.
-- Laundry score starts at `50` and is adjusted by temperature, humidity, wind, sunlight, and rain.
+- Laundry is rated by the drying simulation described above.
 
 ## Development
 
@@ -170,6 +206,8 @@ Run the basic tests with:
 
 ```bash
 python -m unittest discover -s tests -p "test_*.py"
+pip install pytest-homeassistant-custom-component
+python -m pytest tests/ha -o asyncio_mode=auto
 ```
 
 ## Notes

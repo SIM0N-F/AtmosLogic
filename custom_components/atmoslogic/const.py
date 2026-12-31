@@ -43,6 +43,10 @@ CONF_NOTIFY_LAUNDRY_GOOD = "notify_laundry_good"
 CONF_BINARY_SENSORS_ENABLED = "binary_sensors_enabled"
 CONF_MODE = "mode"
 CONF_LAUNDRY_ENABLED = "laundry_enabled"
+CONF_LAUNDRY_SUN = "laundry_sun"
+CONF_LAUNDRY_WIND = "laundry_wind"
+CONF_LAUNDRY_COVERED = "laundry_covered"
+CONF_LAUNDRY_LOAD = "laundry_load"
 CONF_WINDOWS_ENABLED = "windows_enabled"
 CONF_COVERS_ENABLED = "covers_enabled"
 CONF_ROOM_CONFIGS = "room_configs"
@@ -71,6 +75,10 @@ DEFAULT_NOTIFY_LAUNDRY_GOOD = False
 DEFAULT_BINARY_SENSORS_ENABLED = False
 DEFAULT_MODE = "auto"
 DEFAULT_LAUNDRY_ENABLED = True
+DEFAULT_LAUNDRY_SUN = "all_day"
+DEFAULT_LAUNDRY_WIND = "normal"
+DEFAULT_LAUNDRY_COVERED = False
+DEFAULT_LAUNDRY_LOAD = "normal"
 DEFAULT_WINDOWS_ENABLED = True
 DEFAULT_COVERS_ENABLED = True
 DEFAULT_NOTIFY_SUMMARY = False
@@ -132,4 +140,13 @@ ROOM_SLOT_DEFINITIONS: tuple[tuple[int, str, str], ...] = (
     (3, CONF_ROOM_3_NAME, CONF_ROOM_3_TEMPERATURE_ENTITY),
 )
 
+AIRING_ADVICE: tuple[str, ...] = (
+    "air_now",
+    "not_needed",
+    "no_gain",
+    "too_windy",
+    "unknown",
+)
+
 UPDATE_INTERVAL_MINUTES = 10
+FORECAST_INTERVAL_MINUTES = 30
